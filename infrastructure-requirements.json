@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "artefact": "recruitment",
+  "requirements": [
+    {
+      "id": "application-database",
+      "kind": "database",
+      "port": "database",
+      "contract": "CONTRACT.md",
+      "compatibility": "PostgreSQL 18, pg-compatible pool; owner schema recruitment, separate migration/runtime identities, scoped transactions and independently verified protected recovery. RPO ≤1 hour, RTO ≤4 hours; verified independent recovery.",
+      "optional": false,
+      "failureBehavior": "Refuse durable reads/writes or affected operations when database, schema or scope is unavailable; qualify uncertain commits and recover receipts/outbox before reopening writers."
+    },
+    {
+      "id": "host-utc-assurance",
+      "kind": "utc-synchronisation",
+      "port": "ports.clock.now",
+      "contract": "CONTRACT.md",
+      "compatibility": "Infrastructure-owned independently evidenced UTC assurance, current and qualified through Clock; no unqualified system-clock fallback.",
+      "optional": false,
+      "failureBehavior": "Refuse time-dependent operations; hold admission if time is unavailable or stale and reconcile clock-dependent receipts."
+    }
+  ]
+}

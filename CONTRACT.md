@@ -1,11 +1,1243 @@
-# Recruitment — UUID Generator dependency facet
+# Recruitment public contract
 
-**Status:** Target dependency facet only; not a complete artefact public contract, implementation or release. The respective approved conceptual design remains authoritative (architecture repository, `docs/capabilities/recruitment/capability-record.md`). Other public interfaces are outside this scoped reconciliation.
+**Summary:** The target integration and observable behavioural specification for Recruitment: requisitions and openings, vacancies, candidate applications, structured selection, offers and engagement handover. This is the contract for implementation, independent consumption and substitutes, not evidence of working software.
 
-## UUID Generator dependency binding
+| Item | State |
+|---|---|
+| Package | `@nuxt-layers/recruitment` |
+| Capability | `Recruitment`, domain capability, service subtype |
+| Compatibility | 1; target `1.0.0-target` |
+| Implementation, release and verification | None established; master contains documentation only, no package manifest or source |
+| Authority | Approved Recruitment conceptual design and governing architecture in [RESOURCES.md](RESOURCES.md) |
+| Scope | Proposed target; cross-owner reconciliation in §10 must be resolved before relying on affected real providers |
+
+Sections 1–7 give the normative domain and presentation behaviour; §8 fixes the typed boundary and wire conventions, §9 the composition and storage ports, and §10 identifies provider reconciliation. Types in §8 refine, not override, the design. No additional business functionality is authorised. All external architectural references are in [RESOURCES.md](RESOURCES.md).
+
+## 1. Purpose and ownership
+
+Recruitment is a domain capability with a framework-independent core, a complete headless interface and optional Nuxt presentation. A club may recruit a volunteer treasurer, a household a carer, a business a team of engineers or a public body an office holder. It replaces scattered email, spreadsheets and private shortlists with one controlled, explainable record of who was considered, against what, by whom and with what result.
+
+| User | Outcome |
+|---|---|
+| Hiring manager | Request openings, assess candidates and see what needs attention |
+| Recruiter | Run vacancies, applications, interviews, communication and offers |
+| Approver | Authorise openings and offers with the exact terms in view |
+| Panel member | Assess assigned candidates against agreed criteria |
+| Candidate | Find a vacancy, apply, arrange interviews, answer an offer and manage their data |
+| Recruitment agency | Submit represented candidates to vacancies it has been invited to |
+| Privacy or appeals officer | Handle challenges, rights requests, holds and disposal |
+| Operator | Keep intake, publication and delivery healthy without reading candidate files |
+
+Essential functions are requisitions and openings, campaigns and public or internal vacancies, application intake, screening and structured evaluation, interviews, selection, offers, Employment handover, candidate self-service, appeals, rights and retention. Each works manually with no optional provider. Optional modes add external channels, an external applicant tracking system (ATS), agencies, attachments, a talent pool, equality monitoring, governed assistive suggestions and the standard presentation.
+
+Recruitment owns requisitions and recruitment openings, campaigns, adverts and publication intent, application forms and selection plans, candidate records and applications, recruitment evidence references, evaluations, interviews, conflicts, selection, appeals, pre-engagement offers and assent evidence, handover, talent pool permissions, and the history, events and retention state of these records.
+
+| Responsibility outside Recruitment | Owner |
+|---|---|
+| Reusable position definitions and requirements | Job |
+| Employment agreement, engagement, establishment capacity, reservation and occupancy | Employment |
+| Budgets and financial mandates | Accounting |
+| Accounts, groups, memberships, sign-in, guest sessions, roles, grants and delegation | IAM suite |
+| Canonical personal data of account holders | Profile |
+| Employer and counterparty records | Party |
+| Awards, verification findings and assessment instruments with their results | Qualification, Verification and Assessment |
+| File bytes; malware and content assessment | Storage; Content Security |
+| Message delivery and inboxes | Notifications and Mailer |
+| Published documents, external transport, search, head metadata and site maps | Publisher, Integrations, Search and SEO |
+| Procedure definitions and approval cases; policy evaluation | Workflow; Policy |
+| Legal interpretation, privacy coordination, evidence custody, diagnostics and cross-domain reporting | Legal Compliance, Privacy, Audit, Logging, Observability and Reporting |
+| Onboarding, pay, equipment and access after hiring | Employment, Payroll, Asset and IAM |
+| Host routes, navigation, branding, abuse protection at the edge and composition | Host |
+
+A candidate record never becomes a universal profile. Applying creates no account, membership or engagement, and no recruitment state grants access, reserves money or proves a right to work or practise. Candidate-specific comparison and selection belong to Recruitment (QUAL-16); position requirements belong to Job.
+
+The design preserves these approved decisions: REC-01 separate ownership; REC-02 distinct requisition, opening, campaign and application; REC-03 native, manual and speculative intake; REC-04 candidate isolation; REC-05 selection, offer and engagement are separate; REC-06 provider-neutral publication with uncertain receipts; REC-07 public contract with explicit incomplete and unknown results; REC-08 privacy, appeal and fairness; REC-09 reciprocal boundaries; REC-10 dashboard, candidate portal and headless parity; REC-11 recruitment openings only; REC-12 Recruitment offer, Employment agreement; REC-13 scoped external authority; REC-14 purpose-limited sharing; REC-15 jurisdiction-gated assistive automation.
+
+## 2. Functional design and lifecycle
+
+### 2.1 Contexts, ownership and isolation
+
+| Context | What exists in it | Access rule |
+|---|---|---|
+| Public | Open public campaigns and their adverts | Anyone; only published advert fields |
+| Candidate (personal) | Own applications, offers, interviews and requests | Verified relationship to that application |
+| Organisation | All staff-side recruitment records, owned by one tenant and group | Current explicit permission, narrowed by assignment where stated |
+| Agency | Submissions made by that agency | IAM permission narrowed by an expiring invitation to named campaigns |
+| Tenant | Settings, templates and tenant-scoped reports | Explicit tenant-scoped permission |
+| Installation | Readiness, delivery and capacity | Operator authority; no candidate or vacancy content |
+
+Every record belongs to one installation, tenant and owner group, fixed at creation. A personal group may own recruitment where tenant policy permits, as for a household employer. Group hierarchy, membership, creation, tenant administration, payment and job title give no access by themselves. Staff with several contexts select one; records, lists, counts, cursors, files, caches and events never cross it.
+
+There is no cross-tenant staff query, shared candidate pool or duplicate matching across employers. A signed-in candidate may list their own applications across organisations in the installation; each is resolved in its own context and no organisation learns of the others. Sharing a candidate with another organisation requires a new application or submission made with the candidate's recorded permission. Internal-only campaigns are visible to principals with current eligibility decided through IAM; internal applications are not disclosed to line managers or the applicant's colleagues unless those people hold an authorised hiring role.
+
+Nobody may assess, decide, approve or administer their own application, whatever other permissions they hold. A declared or recorded conflict removes the person's access to the affected candidate until an authorised person resolves it.
+
+### 2.2 Information model
+
+Recruitment owns the logical schema `recruitment`. Identifiers are opaque UUIDs. Every entity below carries `id`, `tenantId`, `ownerGroupId`, `version`, `createdAt` and `createdBy` unless it is append-only, in which case it carries its recording actor and instant. External references record source, identifier, revision, observed time and qualification status. Instants are UTC with millisecond precision. Text is Unicode-normalised, trimmed, length-bounded and rendered as text; rich advert text uses the Rich Text safe profile. Money is an exact decimal amount, ISO 4217 currency and pay period.
+
+In the table, `?` marks an optional field; other fields are required and plural names are lists that may be empty. Classification is **P** public once published, **I** internal, **C** candidate confidential, or **R** restricted: special category, protected characteristic, criminal record, health, adjustment or right-to-work information.
+
+| Entity | Fields beyond the common ones | Rules | Class |
+|---|---|---|---|
+| Requisition | code, title, employerRef?, positionRef? with revision or role summary, openingCount, category, location, payRange?, justification, hiringManagerRef, targetStart?, validUntil?, authority evidence, state | code unique per owner; title 1–160; openings 1–500 | I |
+| Opening | requisitionId, number, state, applicationId?, capacityRef? | one unit of permission to recruit | I |
+| AuthorityEvidence | kind (funding, capacity, approval, legal), sourceRef, scope, quantity or amount, validFrom, validUntil?, confirmation (source-confirmed, manually-attested), status | never edited; superseded by a newer revision | I |
+| Campaign | requisitionId?, purpose (vacancy, speculative), visibility (public, internal, invited), opensAt, closesAt?, maxApplications?, advertRevisionId, formRevisionId?, planRevisionId?, teamAssignments, agencyInvitations (agencyRef, expiresAt), state | vacancy requires an approved requisition; speculative requires a pool purpose and expiry and promises no opening | I |
+| AdvertRevision | number, title, summary, description, requirements, pay disclosure, location and work mode, category, language, translations, closing statement, adjustment contact, content digest | immutable once approved; translations approved with it | P |
+| FormRevision | questions (≤50): id, type (text, long text, single or multiple choice, boolean, number, date, file), label, required, stage, screening rule?, classification; declarations; candidateNoticeRef | immutable once used; question purpose recorded | I |
+| PlanRevision | stages (≤20), criteria (≤50): id, description, essential or desirable, weight 0–100, rating scale, evidence expected, method, sourceRef?; panel minimum, anonymised stages, scoring policy | immutable once used | I |
+| Candidate | displayName, contact points with verification status, preferredLocale, preferredChannel?, principalRef?, guestRef? | scoped to one owner; no cross-owner matching | C |
+| Application | candidateId, campaignId, source (direct, internal, agency, staff-entered, provider, pool), agencyRef?, representation evidence?, pinned advert, form and plan revisions, answers, documents, stageId, status, submittedAt?, receiptRef, flags | at most one active application per verified candidate and campaign | C |
+| Document | applicationId, purpose, storageObjectRef, name, media type, size, digest, assessment status, uploadedBy | usable only after a passing assessment | C or R |
+| Evaluation | applicationId, stageId, evaluatorRef, ratings and evidence notes per criterion, recommendation, submittedAt?, supersedesId? | append-only after submission | C |
+| ConflictDeclaration | actorRef, campaignId, applicationId?, nature, resolution | recusal effective on recording | C |
+| Interview | applicationId, stageId, mode, locationOrLinkRef, timeZone, slots, chosenSlot?, participants, state | times carry IANA zone | C |
+| AdjustmentRequest | applicationId, need, agreed arrangement, state | visible to coordinators only; panel sees the arrangement only where necessary | R |
+| Decision | applicationId, kind (screen-out, progress, select, reserve, reject, reopen, correct), reasonCode, reasonText, evidence refs, planRevision, policyRevision, actor | append-only; corrections link earlier decisions | C |
+| Offer | applicationId, openingId, revision, terms (title, pay, hours, location, start, contract type, probation, documentRef?), conditions, respondBy, state, response evidence | terms immutable once presented | C |
+| Condition | offerId, type, description, state (pending, satisfied, failed, waived, unknown), evidence refs, decidedBy | right-to-work and check evidence restricted | C or R |
+| Handover | offerId, payloadDigest, state, engagementRef?, rejection code, attempts | one per accepted offer revision | C |
+| Request | applicationId, kind (appeal, feedback, correction, rights), decisionId?, privacyCaseRef?, grounds, assigneeRef?, dueAt?, state, outcome?, linked decision or amendment | an appeal assignee must not have made the decision | C |
+| Message | applicationId, authorRef, direction, text (≤5,000), documentRefs, sentAt | append-only; visible to the candidate and permitted staff | C |
+| PoolConsent | candidateId, purpose, grantedAt, expiresAt, withdrawnAt?, evidence | specific, separate and withdrawable | C |
+| MonitoringResponse | campaignId, unlinkable response token, chosen categories | optional; no staff read of individual responses | R |
+| Publication | campaignId, advertRevisionId, channelRef, requested action, state, remoteRef?, evidence, observedAt | one current record per channel | I |
+| ProviderBinding | connectionRef, channel or ATS, authority per fact class, mapping version, state | credentials held by Integrations | I |
+| Template | kind (advert, form, plan, message, offer), content, locale, version | copied, never linked | I |
+| Notice | applicationId, kind, channel, content revision, intent time, delivery status | delivery is not reading or assent | C |
+| Hold and Disposition | targets, instruction ref, reason, state, outcome per custodian | append-only history | I |
+| Receipt and Outbox | request key, actor scope, input digest, result; event envelope and delivery state | committed with the change | I |
+
+One requisition has `openingCount` openings and any number of campaigns. A campaign has many applications; an application has one candidate, many documents, evaluations, interviews, decisions and offer revisions, and at most one live offer. All children share the parent's scope. There are no cross-schema keys. Pipeline positions, counts, scores and search entries are derived.
+
+### 2.3 Requisitions and openings
+
+| Transition | Preconditions | Behaviour | Result |
+|---|---|---|---|
+| Draft → pending approval | Complete fields; required evidence present | Freeze content digest | Awaiting decision |
+| Pending → approved or rejected | Current authority, approver is not the requester, procedure evidence where required | Approval creates the openings | Permission to recruit only |
+| Pending → draft | Requester recalls or approver returns | Approval evidence lapses | Editable |
+| Approved ↔ suspended | Reason | Stops new campaigns, publication, submissions, offers | Existing records unchanged |
+| Approved → expired | `validUntil` passed or mandatory evidence expired or revoked | Same effect as suspension until reapproved | Derived from time |
+| Approved → closed | All openings filled or cancelled, or closure reason; no live offer | Closes campaigns | Terminal unless reapproved as a new revision |
+| Draft, pending or approved → cancelled | Reason; no accepted offer awaiting handover | Cancels campaigns, withdraws adverts, closes applications with notice | Terminal |
+
+Changing opening count, pay range, category, position revision or employer after approval requires reapproval; other edits are versioned. Counts cannot fall below reserved, committed and filled openings.
+
+An opening moves **available → reserved** when a candidate is selected, **→ committed** when the offer is accepted, and **→ filled** when the engagement is confirmed. Decline, expiry, withdrawal, failed condition or rejected handover returns it to available by an attributable release. Cancelled openings cannot be reused. Reservation and state change are atomic: live claims never exceed openings. An opening reservation is not an Employment capacity reservation or a budget commitment.
+
+**Authority evidence (FAC-D01, FAC-D04).** Settings and policy state which evidence a requisition needs. Accounting mandates are read from Accounting where selected. Capacity evidence is recorded by the owning source or an authorised person against the exact Employment reference, revision, quantity and expiry. Manual attestation is labelled as such and accepted only where policy allows. When an opening no longer needs reserved capacity, Recruitment raises a release request event and task; it remains outstanding until evidence of release, expiry or reassignment is recorded. Missing or unknown mandatory evidence blocks approval, never approves it.
+
+### 2.4 Campaigns, adverts and publication
+
+A campaign moves **draft → approved → open → closed**, or cancelled. Approval requires an approved advert, form and plan (where used), candidate privacy notice, closing rule and permitted disclosure. Open and closed follow `opensAt` and `closesAt` without a background job. An authorised user may close early or extend with a reason; extension updates adverts. A closed vacancy campaign may reopen only while its requisition permits.
+
+Content checks before approval: essential criteria are job-related and recorded; pay disclosure meets applicable constraints; prohibited or discriminatory wording identified by qualified constraints blocks approval; an accessible alternative way to apply is given. A linked Job revision is pinned. A newer or withdrawn revision flags the campaign for review and never rewrites it. A revised advert is a new approved revision; substantive requirement changes after submissions require a reason, notice to affected candidates and re-evaluation on the same basis.
+
+Publication is tracked per channel: **requested → acknowledged → confirmed**, or rejected or unknown; then **update or withdrawal requested → confirmed**, or unknown. Acknowledgement is not publication. Only evidence that the listing exists or is gone confirms it. The native public listing is confirmed by commit. Closure, suspension and cancellation stop native intake immediately and request external withdrawal; late external submissions are held for review, neither silently accepted nor discarded.
+
+### 2.5 Applying
+
+1. A visitor or signed-in principal starts a draft against an open campaign. Drafts may be saved and resumed.
+2. A visitor proves control of a contact point through Authentication's guest flow before saving personal data beyond that contact. A signed-in principal uses their session; Profile may prefill fields the person confirms.
+3. Submission validates the form, declarations, notice revision, documents and closing time, then commits the application, receipt and event together.
+4. The candidate receives a reference and can follow it in the portal.
+
+Submitted answers are not edited in place: a correction is requested and recorded as an attributable amendment, while contacts and preferences can be updated and are reverified where needed. Submission succeeds only if committed before `closesAt`; authorised late entry records actor, reason and receipt time. A second active application from the same verified contact returns the existing reference to that candidate. Public responses never reveal whether an address is already known. Possible duplicates from unverified or agency sources are flagged for human review and never merged automatically. Linking a guest application to an account requires both proofs; a matching email address is not proof.
+
+Staff may enter paper, telephone or accessible-format applications, recording source and how the notice was given; the candidate is offered verification to gain access. Agency submissions require a current campaign invitation and recorded candidate permission. The first valid application holds the active slot; a later direct or agency submission is flagged for an attributable decision and reveals nothing to the other party. Applications without a vacancy are speculative or pooled, with their own purpose and expiry.
+
+A candidate may withdraw at any time. Withdrawal closes the application, cancels interviews and pending invitations, releases any reserved opening and is not an erasure request. Unsubmitted drafts are deleted after the configured inactivity period, with one prior reminder where contact is verified.
+
+Documents default to five per application, 10 MiB each and 25 MiB in total: PDF, DOCX, ODT, RTF, TXT, PNG and JPEG. Active content and archives are refused. A document is unavailable until Content Security passes it; unknown or failed assessment is shown to the candidate with a replacement route. Without Storage and Content Security, attachments are disabled and text answers remain.
+
+### 2.6 Screening, evaluation and interviews (STD-B)
+
+Status is **draft → submitted → active → selected**, ending **unsuccessful**, **withdrawn** or **closed**; reopening needs a reason. A selected application returns to active if its reservation is released without ending the candidacy. Stage records progress within active status and is independent of status. Stage moves follow the pinned plan; skipping or returning needs a reason.
+
+Criteria may be seeded from the pinned Job requirements, preserving essential and desirable groups; any one listed alternative satisfies its group. Screening rules compare an answer with a stated value and only raise a flag. A person confirms every rejection, individually or as a reviewed bulk action of at most 200 named applications sharing one reason. Missing evidence is *not evidenced*, never failure.
+
+Panel members see only assigned campaigns, applications and stage-relevant fields. Anonymised stages hide name, contact, photograph, dates of birth and education dates in structured fields and withhold attachments; free text is flagged as potentially identifying, and anonymity is not guaranteed. Each evaluator rates criteria with evidence notes and submits before seeing others' ratings. Submitted evaluations are corrected only by a linked new version.
+
+Where the plan scores, a criterion score is the mean of current submitted ratings; the total is `Σ(weight × mean) ÷ Σ(weight × scale maximum)` as a percentage to one decimal place, half-up. It is calculated only when every weighted criterion has the panel minimum. Recused evaluations are excluded. Ties stay tied. Scores inform a person and never select or reject.
+
+Methods may record validation evidence, limitations and source revision. A method the applicable policy requires to be validated, whose evidence is missing or stale, marks results review-required. Assessment results and Qualification or Verification findings are referenced with issuer, scope, freshness and revocation; a revoked or disputed finding flags affected decisions for human re-evaluation.
+
+Interviews move **proposed → scheduled → completed**, or cancelled or no-show. A recruiter offers slots; the candidate chooses one or asks for alternatives. Concurrent choices of an exclusive slot admit one. Overlaps with participants' Recruitment interviews are warned; external calendars are not consulted. Rescheduling keeps history. Delivery failure never changes selection. Adjustment requests can be made at any stage and are answered before the affected activity, or the activity is rescheduled.
+
+### 2.7 Selection, offers and handover
+
+Selection requires an available opening, current requisition and authority, completed mandatory stages, the panel minimum, resolved conflicts and no essential criterion rated not met. An essential criterion not yet evidenced may only become an explicit offer condition. The decision-maker records reasons and reserves the opening. Ranked reserve candidates may be recorded; promotion is a new decision. Unsuccessful candidates are told when the decision-maker releases notices, not automatically.
+
+An offer moves **draft → approved → presented → accepted**, or declined, expired or withdrawn. Approval by someone other than the preparer is required by default. Terms must fall within the approved requisition; anything outside needs reapproval. `respondBy` defaults to 7 days, at most 90. Any change to presented terms withdraws that revision and creates a new one needing approval and assent. Acceptance is evidence bound to the exact revision by the verified candidate, or recorded by staff with signed or witnessed evidence. Expiry follows time without a job. Negotiation messages are recorded against the offer but change nothing.
+
+Conditions remain visible until satisfied, failed or waived by an authorised person; legal conditions that cannot be waived are marked by qualified constraints. Withdrawal of an accepted offer requires a reason and elevated authority, and makes no claim about its legal effect.
+
+A handover is ready once the offer is accepted and conditions required before engagement are met. It contains only the candidate's confirmed identity fields and contact, agreed terms, position and capacity references, condition outcomes with evidence references, and source revisions. It never includes evaluations, other candidates, monitoring or adjustment notes. Employment, or an authorised person in manual mode, reads it and returns **acknowledged**, **rejected** or **engagement confirmed**. Each response binds the handover digest. No response is pending; a lost or contradictory response is unknown and is reconciled by handover identifier before any retry. A withdrawn or changed offer revokes the handover; a confirmed engagement is not undone by Recruitment. Accepted is not engaged.
+
+### 2.8 Communication, appeals, rights and talent pool (STD-C, STD-D)
+
+Candidate notices cover verification, receipt, invitations, changes, outcomes, offers, requests and rights. Each has a source definition, locale, content revision and intent, then independently reported delivery. Panel notes and reasons are never inserted automatically. Staff can message one candidate or a reviewed selection; a portal message thread keeps replies with the application. Without a delivery provider, notices appear in the portal and staff can record manual correspondence.
+
+A candidate may request feedback, correction, review of a decision, access, export, restriction, objection or erasure. Appeals move **received → under review → upheld, rejected or withdrawn**. Upholding creates a new decision; history is not rewritten. Privacy coordinates data rights; Recruitment reports each action as completed, partial, held, refused or failed.
+
+Keeping a candidate for future vacancies requires a separate PoolConsent. Pool members can be searched only within the same owner for the stated purpose, and invited to apply; nothing is submitted for them. Expiry or withdrawal removes them from search at once.
+
+Equality monitoring, when enabled, is voluntary, separated at submission and reported only in aggregate with cohorts of at least 10 and complementary suppression. It never appears in a candidate file, export of an application or event.
+
+### 2.9 External authority and interchange (STD-E)
+
+Native authority is the default. A provider binding designates one authority for each fact class (advert status, applications, stages, interviews, offers) per campaign. Externally authoritative facts are read-only mirrors, visibly labelled; local selection and offer decisions remain Recruitment's unless the binding explicitly names the provider. Imports validate schema, scope, permission, source identity and revision, deduplicate, and never confer approval. Stale, duplicate or out-of-order updates cannot regress a newer fact; contradictions open a reconciliation task. Authority changes are staged, compared, approved and recorded, with no dual writing. Losing a provider keeps mirrored history readable as stale and leaves native operation available.
+
+Bulk import accepts versioned JSON: up to 500 applications per request for migration, with validate-only, per-entry results and source mapping. Export offers permitted JSON or CSV with formula-leading cells neutralised, snapshot time, filters, completeness and redactions. A candidate export contains their own supplied data, notices, interviews, offers and the decision information Privacy permits. Mappings to HR Open Standards and schema.org `JobPosting` are optional adapters, not the stored model.
+
+### 2.10 Policy resolution and assistive automation (STD-A)
+
+For each consequential operation Recruitment: establishes the caller or candidate; resolves scope and resource; identifies purpose, jurisdiction and effective date; obtains applicable legal and privacy constraints; applies settings without weakening mandatory floors; obtains the access decision and any procedure evidence; validates state, evidence freshness and mandate; then commits state, decision basis, evidence intent and events together. Results are allowed, denied, evidence required or indeterminate, with safe reasons and permitted next actions. Unknown mandatory authority or law holds only the affected operation. Policy changes apply forward; affected pending cases are flagged and re-evaluated by attributable decisions.
+
+Assistive suggestions are off by default. Enabling requires a recorded purpose, jurisdiction assessment, provider and model version, validation and bias evidence, candidate notice and review date. Only job-related fields are sent; monitoring, adjustment and protected data never are. Output is labelled, explainable enough to challenge, shown after or alongside the evaluator's own inputs as policy directs, and never changes status, order of record or score. Candidates can ask for human review. If any condition lapses, suggestions stop.
+
+### 2.11 Concurrency, scheduled work, recovery and limits
+
+Commands carry a request key and, except creation, the expected version. A repeat with the same input returns the original receipt after current authorisation; different input conflicts. Competing decisions, slot choices, reservations and closures are serialised. Bulk operations report each item and overall completeness. A lost response is uncertain until the receipt or record is read.
+
+Time decides truth: opening, closing, expiry and validity apply at the instant of use even if nothing has run. Bounded task handlers deliver outbox entries, send reminders (closing drafts, interviews, offers, overdue appeals), request advert withdrawal, reconcile providers, and identify or execute due disposal. They may be run by Scheduler or an authorised control, run one at a time per resource, resume after interruption, catch up missed work in order and recheck authority, state and holds before acting. Retries use capped exponential delay with jitter; after 10 attempts work is quarantined for review. Cancelling a bulk job stops unstarted items only.
+
+All state, receipts and outbox are transactional in the owner store. Restore verifies scope, references, opening counts, file references and outbox, reapplies later erasures, and keeps affected writes closed until possible lost commitments are reconciled.
+
+| Concern | Requirement |
+|---|---|
+| Representative load | Per tenant: 200 open campaigns, 100,000 retained applications, 5,000 per campaign, 200 staff; installation burst 50 submissions per second |
+| Responsiveness | With 500 concurrent public readers: p95 public list or advert ≤500 ms; staff page ≤750 ms; command or submission ≤2 s excluding upload and remote authority calls; dependency calls time out at 3 s, synchronous requests at 10 s |
+| Bounds | Request 256 KiB excluding files; page 100 (default 25); bulk 200; import 500 entries or 4 MiB; export 5,000 records per job |
+| Overload | Protect submission and candidate access ahead of reports and exports; refuse excess with retry advice before commit |
+| Scaling | Stateless request handling; per-tenant quotas so one tenant cannot exhaust intake |
+| Durability | No acknowledged write lost on restart; 99% of events handed off within 60 s under healthy providers; recovery targets RPO ≤1 h and RTO ≤4 h, subject to the selected infrastructure |
+
+## 3. Public interfaces
+
+### 3.1 Contract rules
+
+Conceptual interfaces: `vacancy-lifecycle`, `candidate-application`, `selection-decision`, `conditional-offer`, `employment-handover`, `recruitment-query`, `recruitment-public-vacancies`, events, HTTP, errors, portability, search and report sources, privacy custodian, settings, task handlers, diagnostics, presentation, help and messages. Typed operations are authoritative; HTTP under `/api/recruitment/v1` is an equivalent adapter. Both, and workers and imports, enforce the same checks.
+
+The server derives actor, scope and candidate relationship. Supplied tenant, group or candidate identifiers only select a target. **Write** means `requestId` (1–128 characters) and `expectedVersion`, carried over HTTP as `Idempotency-Key` and `If-Match`. A **Receipt** holds request and resource references, version, time, outcome (committed, accepted-pending, rejected, uncertain), safe code and correlation. A **Page** holds items, next cursor, `asOf`, completeness and redaction notes. Cursors bind scope, filters and sort and expire after 15 minutes; authority is rechecked for every page. Filters are exact identifiers, state, stage, source, dates and bounded text on codes, titles and candidate names; sorts are date, title, stage and score where visible, with identifier tie-break. Successful creation returns 201, pending work 202, otherwise 200; errors map in §3.3. Responses containing personal data are `no-store`.
+
+### 3.2 Typed operations and HTTP mapping
+
+Permission names omit the `recruitment.` prefix. **Public** needs no sign-in. **Self** means the verified candidate of that record.
+
+| Typed operation | HTTP method and path | Permission | Input → Output |
+|---|---|---|---|
+| listPublicVacancies | GET /public/vacancies | Public | owner or host scope, filters, locale → Page of adverts |
+| getPublicVacancy | GET /public/vacancies/{id} | Public | campaign, locale → advert, form outline, notice, closing time |
+| listInternalVacancies / getInternalVacancy | GET /vacancies, /vacancies/{id} | eligible principal | same, internal campaigns |
+| startApplication | POST /public/applications | Public; eligible principal for internal | campaign, contact or session → draft reference and any guest challenge |
+| saveApplication | PUT /candidate/applications/{id} | Self | answers, Write → draft, validation |
+| addDocument / removeDocument | POST, DELETE /candidate/applications/{id}/documents[/{docId}] | Self, or application.manage | file or reference, Write → Receipt, assessment status |
+| getDocument | GET /applications/{id}/documents/{docId} | Self, application.read, or assigned evaluate | authorised stream or short-lived grant |
+| submitApplication | POST /candidate/applications/{id}/submit | Self | declarations, notice revision, Write → Receipt |
+| claimApplication | POST /candidate/applications/{id}/claim | Self and signed-in | both proofs → Receipt |
+| updateMyDetails | PUT /candidate/applications/{id}/details | Self | contacts, locale, channel preference, Write → Receipt, verification where changed |
+| withdrawApplication | POST /candidate/applications/{id}/withdraw | Self, or application.manage with evidence | reason?, Write → Receipt |
+| listMyApplications / getMyApplication | GET /candidate/applications[/{id}] | Self | → own candidate view |
+| sendMessage | POST /applications/{id}/messages | Self or application.manage | text, documents, Write → Receipt |
+| chooseInterviewSlot / requestOtherSlot | POST /candidate/interviews/{id}/response | Self | slot or request, Write → Receipt |
+| requestAdjustment | POST /candidate/applications/{id}/adjustments | Self | need → Receipt |
+| respondToOffer | POST /candidate/offers/{id}/response | Self | accept or decline, offer revision, assent, Write → Receipt |
+| submitRequest | POST /candidate/applications/{id}/requests | Self | appeal, feedback or rights request → Receipt |
+| setPoolConsent | PUT /candidate/pool-consent/{ownerRef} | Self | purpose, expiry or withdrawal, Write → Receipt |
+| submitMonitoring | POST /candidate/applications/{id}/monitoring | Self | optional categories → accepted |
+| listRequisitions / getRequisition | GET /requisitions[/{id}] | read | scope, filters → Page or detail with openings and evidence |
+| saveRequisition | POST /requisitions, PUT /requisitions/{id} | requisition.manage | fields, Write → Receipt |
+| transitionRequisition | POST /requisitions/{id}/transitions | requisition.manage; approve and reject need requisition.approve | submit, recall, approve, reject, suspend, resume, close or cancel; reason, evidence, Write → Receipt |
+| recordAuthorityEvidence | POST /requisitions/{id}/evidence | authority.record | evidence revision → Receipt |
+| releaseOpening | POST /openings/{id}/release | requisition.manage | reason, Write → Receipt |
+| listCampaigns / getCampaign | GET /campaigns[/{id}] | read | → Page or detail with revisions and publication |
+| saveCampaign | POST /campaigns, PUT /campaigns/{id} | campaign.manage | advert, form, plan, dates, visibility, Write → Receipt |
+| validateCampaign | POST /campaigns/{id}/validate | campaign.manage | → issues and reference status; no change |
+| transitionCampaign | POST /campaigns/{id}/transitions | campaign.manage; approve needs campaign.publish | approve, close, extend, reopen, cancel; Write → Receipt |
+| setCampaignTeam | PUT /campaigns/{id}/team | campaign.manage | principals and duties, Write → Receipt |
+| setAgencyAccess | PUT /campaigns/{id}/agencies | campaign.publish | agency invitation, expiry, Write → Receipt |
+| publishAdvert / withdrawAdvert | POST, DELETE /campaigns/{id}/publications/{channel} | campaign.publish | Write → pending Receipt |
+| copyRecord | POST /copies | manage permission for the source and destination | requisition or campaign → new draft |
+| listTemplates / saveTemplate | GET, POST /templates | campaign.manage | → templates or Receipt |
+| enterApplication | POST /applications | application.manage | candidate, campaign, source, answers, notice evidence → Receipt |
+| submitAgencyApplication | POST /agency/applications | agency.submit | candidate, permission evidence, answers → Receipt |
+| listAgencyApplications | GET /agency/applications | agency.submit | own submissions → permitted status only |
+| getWorkQueue | GET /work-items | any staff permission | scope → due items, each filtered by its own record permission |
+| listInterviews | GET /interviews | application.manage, or assigned application.evaluate | dates, campaign → Page |
+| listAgencyCampaigns | GET /agency/campaigns | agency.submit | → invited campaigns and expiry |
+| listProviders | GET /providers | integration.manage | → bindings, authority and status |
+| listApplications / getApplication | GET /applications[/{id}] | application.read, or assigned application.evaluate | → Page or stage-permitted detail |
+| getRestrictedDetail | GET /applications/{id}/restricted | application.restricted | stated purpose → adjustments, restricted evidence |
+| changeStage | POST /applications/stage-changes | application.manage | 1–200 items, stage, reason, Write → per-item Receipt |
+| rejectApplications | POST /applications/rejections | selection.decide | 1–200 named items, reason, notice choice → per-item Receipt |
+| reopenApplication | POST /applications/{id}/reopen | selection.decide | reason, Write → Receipt |
+| saveEvaluation / submitEvaluation | PUT /applications/{id}/evaluations/mine[, POST …/submit] | application.evaluate | ratings, notes, Write → Receipt |
+| getEvaluations | GET /applications/{id}/evaluations | selection.decide, or own after submission | → evaluations, score, coverage |
+| declareConflict / resolveConflict | POST /conflicts, /conflicts/{id}/resolve | self-declaration for any team member; resolve needs selection.decide | Write → Receipt |
+| saveInterview | POST /applications/{id}/interviews, PUT /interviews/{id} | application.manage | slots, participants, outcome, Write → Receipt |
+| answerAdjustment | POST /adjustments/{id}/answer | application.restricted | arrangement, Write → Receipt |
+| recordSelection | POST /applications/{id}/selection | selection.decide | select or reserve rank, reasons, opening, Write → Receipt |
+| releaseNotices | POST /campaigns/{id}/notices | selection.decide | named outcomes → per-item intent |
+| saveOffer | POST /applications/{id}/offers | offer.manage | terms, conditions, respondBy, Write → Receipt |
+| transitionOffer | POST /offers/{id}/transitions | offer.manage; approve needs offer.approve; withdrawing accepted also offer.approve | approve, present, withdraw, record offline response; Write → Receipt |
+| decideCondition | POST /offers/{id}/conditions/{conditionId} | offer.manage; restricted types also application.restricted | state, evidence, Write → Receipt |
+| listHandovers / getHandover | GET /handovers[/{id}] | handover.manage or handover.receive | → permitted handover payload |
+| recordHandoverOutcome | POST /handovers/{id}/outcomes | handover.receive or handover.manage | digest, outcome, engagementRef?, Write → Receipt |
+| listRequests / decideRequest | GET /requests, POST /requests/{id}/decision | appeal.decide | assignee, state, outcome, reasons, Write → Receipt |
+| searchPool / inviteFromPool | GET /pool, POST /pool/invitations | pool.manage | purpose, filters or members → Page or per-item intent |
+| getHistory | GET /{recordType}/{id}/history | history.read plus record read | → Page of attributable changes |
+| getOperation | GET /operations/{requestId} | original permission or Self | → original Receipt or unknown |
+| importApplications | POST /imports | data.import + application.manage | versioned JSON, validate or commit → per-entry results |
+| requestExport / getExport | POST /exports, GET /exports/{id} | data.export plus read of fields | scope, filters, format → job, then authorised file |
+| requestMyExport / getMyExport | POST /candidate/exports, GET /candidate/exports/{id} | Self | → job, then own data |
+| getReport | GET /reports/{reportId} | report.read | period, grouping, filters → qualified measures |
+| placeHold / releaseHold | POST /holds, /holds/{id}/release | data.dispose | instruction, targets → Receipt |
+| listDisposals / executeDisposal | GET /disposals, POST /disposals | data.dispose | approved targets → per-target, per-custodian outcome |
+| executePrivacyAction | POST /privacy/actions | privacy.execute | authorised case action → custodian outcome |
+| configureProvider / previewSync / applySync | PUT /providers/{id}, POST /providers/{id}/preview, /apply | integration.manage | mapping, authority, records → comparison or Receipt |
+| receiveProviderUpdate | POST /providers/{id}/updates | verified provider identity | normalised callback from Integrations → accepted or duplicate |
+| getSearchSource / getReportSource | GET /sources/search, /sources/report | search.ingest / report.ingest | checkpoint → permitted projections and withdrawals |
+| getHealth / reconcileWork | GET /health, POST /work/reconcile | operate | → redacted status; inspect or replay ≤100 items |
+
+Task handlers are host-registered typed entry points without public routes. Settings are changed through Configuration.
+
+The approved business surfaces map as follows: R-IN-01 requisitions and evidence; R-IN-02 position pinning; R-IN-03 applications and documents; R-IN-04 IAM and policy resolution; R-IN-05 evaluation; R-IN-06 interviews; R-IN-07 publication and providers; R-IN-08 offers and handover outcomes; R-IN-09 requests, holds and disposal; R-IN-10 provider configuration. R-OUT-01 requisitions; R-OUT-02 public vacancies and publication; R-OUT-03 application views; R-OUT-04 decisions and appeals; R-OUT-05 offers and handover; R-OUT-06 notices; R-OUT-07 history and export; R-OUT-08 events; R-OUT-09 reconciliation status.
+
+### 3.3 Errors
+
+Use Error Normalisation catalogue schema 1, prefix `recruitment.` and message keys `recruitment.error.<suffix>`. Outcome is rejected and not committed unless stated. Public and candidate projections give no hidden existence, state, staff identity, internal reason or provider detail. Unknown failures map to `internal` with unknown outcome unless the source can qualify it.
+
+| Suffix | Meaning / category | HTTP and retry |
+|---|---|---|
+| invalid | Malformed or failed field validation / invalid | 400; after correction |
+| limit | Size, count or quota exceeded / invalid | 413; reduce |
+| unsupported-file | Type or content refused / invalid | 400; replace file |
+| file-unassessed | Assessment pending, failed or unknown / conflict | 409; wait or replace |
+| unauthenticated | No trusted caller or guest session / unauthenticated | 401; sign in or verify |
+| forbidden | Permission, assignment or relationship missing / forbidden | 403; no |
+| assurance-required | Recent or stronger authentication needed / forbidden | 403; reauthenticate |
+| self-action | Acting on own application or required independence missing / forbidden | 403; another actor |
+| conflicted | Actor is recused / forbidden | 403; after resolution |
+| not-found | Absent or undisclosable / not_found | 404; no |
+| stale-version | Expected version differs / conflict | 409; reread |
+| idempotency-conflict | Key reused with different input / conflict | 409; no |
+| invalid-state | Transition not allowed / conflict | 409; after legitimate change |
+| closed | Campaign not open for this action / conflict | 409; no unless extended |
+| duplicate | Active application or identifier exists / conflict | 409; use existing |
+| no-opening | No opening available / conflict | 409; after release |
+| slot-taken | Interview slot no longer available / conflict | 409; choose another |
+| offer-changed | Revision superseded, withdrawn or expired / conflict | 409; review current |
+| authority-required | Funding, capacity, procedure or approval evidence missing or stale / forbidden | 403; obtain it |
+| policy-blocked | Applicable constraint refuses the action / forbidden | 403; no without change |
+| held | Hold or retention prevents disposal / conflict | 409; after release |
+| cursor-expired | Query snapshot expired / conflict | 409; new query |
+| source-conflict | External facts disagree / conflict | 409; reconcile |
+| throttled | Rate or concurrency limit / throttled | 429; back off |
+| unavailable | Required dependency unavailable or incompatible; nothing committed / unavailable | 503; later |
+| uncertain | Commit or external effect unknown / unavailable | 503; read with same key |
+| internal | Unexpected failure / internal | 500; reconcile before repeating |
+
+Validation errors return allowlisted field paths and safe parameters, never submitted values.
+
+### 3.4 Events, evidence, diagnostics and reporting
+
+Events use envelope version 1: event ID, source `recruitment`, type, schema version, tenant, owner, resource reference and version, recorded and effective times, correlation and state. No names, contact, answers, ratings, reasons, pay or file references. Types: `requisition.changed`, `opening.changed`, `capacity.releaseRequested`, `campaign.changed`, `publication.changed`, `application.submitted`, `application.changed`, `interview.changed`, `selection.recorded`, `selection.corrected`, `offer.changed`, `handover.changed`, `appeal.resolved`, `authority.changed`, `disposition.changed`. Emit only committed facts through the outbox; delivery is at least once without global order. Consumers deduplicate, detect version gaps, re-read with their own authority and treat no event as a command. Recruitment revalidates source changes it receives (position, qualification, verification, mandate, capacity, standing, delivery) by source revision; duplicates are harmless and older revisions ignored.
+
+Audit definitions, all prefixed `recruitment.`, are: `requisition.changed`, `requisition.decided`, `opening.changed`, `evidence.recorded`, `campaign.changed`, `campaign.approved`, `publication.requested`, `team.changed`, `application.entered`, `application.submitted`, `application.changed`, `candidate-file.read`, `restricted.read`, `document.accessed`, `evaluation.submitted`, `conflict.changed`, `interview.changed`, `selection.decided`, `offer.changed`, `offer.responded`, `condition.decided`, `handover.changed`, `request.decided`, `pool.accessed`, `data.exported`, `data.imported`, `hold.changed`, `disposal.executed`, `provider.changed`, `settings.changed`, `suggestion.used`, `access.denied` and `work.reconciled`. Each records actor or service, scope, opaque target, action, outcome, reason code, policy and source revisions, times and correlation. Evidence intent commits with the change. Exports, restricted reads and irreversible disposal require Audit custody first; otherwise delivery failure keeps intent pending without reversing committed facts. Candidate reads of their own data are diagnostic, not audit, unless policy says otherwise.
+
+Diagnostic codes, all prefixed `recruitment`: `.operation.rejected` (warning), `.dependency.unavailable` (error), `.commit.uncertain` (error), `.work.retry` (warning), `.work.quarantined` (error), `.publication.unconfirmed` (warning), `.document.assessmentStalled` (warning), `.capacity.exceeded` (warning), `.abuse.throttled` (warning), `.integrity.failure` (critical), `.lifecycle.ready` and `.stopped` (info). Include code, operation, correlation, duration, dependency class and outcome. Exclude personal data, content, contacts, tokens, file names and raw provider errors. Metrics cover latency, outcomes, intake rate, backlog age, quarantine, assessment delay and provider status, without identifiers as labels. Diagnostic failure changes no business outcome.
+
+Native reports: openings by state; campaigns closing; pipeline counts and conversion by stage and source; time to fill (approval to acceptance) and time to hire (submission to acceptance) as median and 90th percentile; offer acceptance rate; interview and adjustment turnaround; overdue candidate actions and appeals; publication status; and optional monitoring aggregates. Dimensions are owner, campaign, category, source, location and period. Each result states definition, period, time zone, `asOf`, coverage and missing data; zero denominators are unavailable, not zero. Reports suppress small cohorts wherever they could reveal a person, and offer JSON and CSV. Reporting may consume the report source for cross-domain views.
+
+The search source offers public advert projections with withdrawal markers, and optionally opaque internal vacancy entries. Candidate files are never indexed externally. The host or SEO may derive `JobPosting` metadata and site map entries only from currently public adverts and must remove them on closure. Only public adverts may be cached, keyed by campaign, revision and locale for at most 60 seconds, invalidated on change and checked against closing time. Staff and candidate data, access decisions and availability are never cached. Cache failure reads the source.
+
+## 4. Roles, permissions and data protection
+
+Staff access uses trusted caller resolution and a current IAM access decision for the exact operation, scope and resource. Candidate access uses a verified relationship to the record. Agency and service access use their own purpose-scoped identities. Recruitment keeps no accounts, roles, grants or membership cache. Team assignment narrows an IAM grant and never creates one. Revocation, departure, recusal or grant expiry takes effect on the next protected action, including downloads, cursors and queued jobs.
+
+| Permission (`recruitment.`) | Purpose | Scope and constraints |
+|---|---|---|
+| read | Requisitions, campaigns, publication status | Owner; no candidate data |
+| requisition.manage / requisition.approve | Prepare / authorise permission to recruit | Owner; approval independent and recently authenticated |
+| authority.record | Record source or attested evidence | Requisition; source identity or attested reason |
+| campaign.manage / campaign.publish | Prepare / approve, publish and invite agencies | Owner or campaign; publish is external disclosure |
+| application.read | Candidate files without restricted data | Owner or campaign; audited |
+| application.manage | Enter, progress, schedule, correspond | Owner or campaign |
+| application.evaluate | Assess assigned candidates | Assigned campaign and stage only |
+| application.restricted | Adjustments and restricted checks | Named purpose; recent authentication |
+| selection.decide | Decide, reject, reopen, resolve conflicts | Campaign; not own application |
+| offer.manage / offer.approve | Prepare and present / approve and withdraw accepted | Campaign; separate people by default; approval recently authenticated |
+| handover.manage / handover.receive | Manage handover / receive and report outcome | Owner; receive suits a scoped service identity |
+| appeal.decide | Appeals and requests | Independent of the original decision |
+| pool.manage | Search consented pool and invite | Owner and purpose |
+| agency.submit | Submit and follow own candidates | Named campaigns, expiring |
+| history.read | Attributable change history | Also requires record access |
+| report.read | Aggregate reports | Granted owner or tenant |
+| data.export / data.import | Bulk transfer | Recent authentication; field permissions also required |
+| data.dispose | Holds and irreversible disposal | Recent phishing-resistant authentication; independent approval |
+| privacy.execute | Execute authorised Privacy action | Scoped service or privacy role |
+| integration.manage | Provider mapping and authority | Connection; recent authentication |
+| report.ingest / search.ingest | Source projections | Named service identity; no user query rights |
+| operate | Health and work reconciliation | Operational scope; no business content |
+
+Roles are illustrative and assignable by the organisation. A service identity never impersonates a person or makes a human decision. Recent authentication means within five minutes with phishing-resistant assurance or a stricter policy. Candidates use guest or account assurance; accepting an offer, exporting or erasing needs fresh verification. When identity, permission, relationship or assurance cannot be established, the operation is refused without disclosing whether the record exists. Organisational procedures follow ADR-0018: Recruitment verifies decision evidence, target, content digest and expiry, and never treats access permission as approval.
+
+**Threats and controls.** Public intake and uploads are hostile. Apply per-source, per-contact, per-campaign and per-tenant rate limits, application caps, accessible abuse challenges through the host, strict validation, safe rendering, assessment before use and isolated file delivery with attachment disposition. Prevent identifier guessing, address enumeration, count and filter inference, mass export, CSV injection, forged approvals and callbacks, request forgery, and server-side fetch of candidate links. Guest links are single-purpose, expiring, revocable and never logged. Encrypt in transit and at rest, using field encryption for restricted data under host-managed keys. Use separate migration and runtime roles with database tenant isolation. No secrets are stored in Recruitment records. Apply the Security Standard and ASVS 5.0 Level 2, with Level 3 controls for restricted data, export and disposal.
+
+**Privacy and law.** Collect only what each stage needs; restricted questions appear only at a lawful stage with a recorded condition. Consent is used for the talent pool and optional monitoring, not assumed as the basis for recruitment. Notices are versioned and recorded. Cross-border transfer and agency sharing need their own permission. Legal Compliance determines applicability by jurisdiction and date, including equality and anti-discrimination, disability adjustments, data protection and automated decisions, employment agency rules, right-to-work and background checks, criminal record disclosure, pay transparency and AI regulation. Jurisdiction-specific duties and dates are supplied as qualified constraints, not encoded as hard-wired legal determinations. Questions about pay history are refused unless a qualified constraint expressly permits them. This design asserts no compliance or certification.
+
+**Retention.** Settings give review periods, which qualified floors, ceilings and holds override: unsubmitted drafts 30 days of inactivity; unsuccessful, withdrawn and closed applications 6 months after campaign closure; hired candidates' files 12 months after confirmed engagement; pool consent 12 months, at most 24; monitoring responses anonymised 6 months after closure; decision and requisition records without candidate identity 6 years; receipts 30 days; delivered outbox 90 days. Disposal removes files, answers, notes and derived copies, keeps only lawful minimal evidence, records each custodian's outcome and suppresses restored copies. Holds suspend disposal without widening access. Departure of staff changes no ownership. Closing a candidate's account does not erase application history; a rights request does, where lawful. Tenant closure exports permitted records, then follows the same hold and disposal rules.
+
+**Standards (STD-F).** Design guidance: ISO 30405 and ISO 30415, ISO 10667 for assessments, ISO 15489-1, ISO/IEC 27701, ISO 37301, ISO/IEC 25010 and WCAG 2.2 AA. They are not certification claims. Implementation keeps a traceability record linking each obligation to source and edition, applicability, owner, operation, guard, data class, failure behaviour, acceptance scenario and evidence state.
+
+## 5. Dependencies and composition
+
+Apply ADR-0001, ADR-0002, ADR-0008, ADR-0009, ADR-0011, ADR-0012 DEP-01–08, ADR-0016–0019 and ADR-0022, and the Architecture, Capability, Security, Privacy, IAM, Engineering, Composition and Presentation Standards.
+
+Recruitment never requires Employment: Employment consumes `employment-handover` and reports outcomes to it. Capacity release is announced by event and evidenced inward. This keeps the dependency graph acyclic.
+
+| Dependency | Public contracts | Required when | If unavailable or failing |
+|---|---|---|---|
+| IAM integration; Identity | caller-resolution, access-decision-port; standing-query | Always | Refuse protected operations |
+| Authentication | authentication-assertion, reauthentication; guest-authentication | Sign-in always; guest for accountless candidates | Refuse affected action; signed-in intake continues without guest |
+| Clock | current-time, temporal-validation, time-zone-interpretation | Always | Refuse time-dependent actions; no local fallback |
+| Configuration | effective-settings, setting-declaration, setting-change | Always | Refuse affected actions |
+| Legal Compliance; Privacy | qualified-constraint, hold-instruction; disclosure-constraint, retention-coordination | Always | Hold consequential, disclosure or disposal actions; drafts continue |
+| Error Normalisation; Cryptographic; UUID Generator | normalise-error; content-digests; generate-uuid | Always | Safe minimal failure; refuse writes |
+| Audit; Logging | evidence-intake; diagnostic-intake | Always bound | Keep intent; gate protected disclosure; diagnostics degrade |
+| Storage; Content Security | staged-transfer, file-delivery, file-deletion; assessment-request, eligibility | Attachments | Disable upload or access; text application continues |
+| Notifications; Mailer | notice-intake; mail-dispatch for recipients without a supported account | External notices | Portal and recorded manual correspondence; delivery pending |
+| Policy; Workflow | policy-evaluation; approval-outcome, procedure-requirement-evidence | Configured governed decisions | Refuse the governed action |
+| Job | position-query, position-revision | Linked positions | Manual role description; hold actions needing the source |
+| Party; Accounting | party-reference; budgets-and-allocations | Linked employer; funded approval | Owner group named; hold approval needing mandate |
+| Qualification; Verification; Assessment | award-history; qualified-finding, verification-status; assessment-results | Selected evidence | Not evidenced or pending; manual assessment where permitted |
+| Identity | directory-query | Choosing team members in the standard presentation | Host supplies principal references |
+| Profile | profile-query | Prefill for account holders | Candidate types details |
+| Publisher | publication-query | Offer documents | Terms shown natively |
+| Integrations | provider-operation, synchronisation, callback-intake | External channels, ATS or suggestions | Native operation; external state unknown |
+| Message Queue | message-handoff | Event distribution | Outbox retained |
+| Scheduler | schedule-registration, occurrence-dispatch | Unattended tasks | Authorised manual run |
+| Caching | cache-read, cache-write, cache-invalidation | Optional public caching | Direct read |
+| Theme Manager; UI | effective-theme; component-library | Standard presentation | Headless unaffected |
+| Help; Localisation | contextual-help; translation-request | Selected | Native resources and manual translation remain |
+
+Employment, Reporting, Search, SEO, Observability and hosts consume Recruitment's public sources; none is a runtime prerequisite.
+
+The host supplies a transactional application database (the approved PostgreSQL profile) with separate migration and runtime roles and backup, plus bound ports. Recruitment declares its schema, migrations, permissions, routes, events, handlers, settings, sources, privacy custodian, help and messages through public composition, with one composition operation and no private imports, host business logic or mandatory Nuxt inheritance. It maintains a root storage register and `CONTRACT.md` sufficient for independent use.
+
+Startup verifies schema compatibility, required contracts, time and settings, and recovers receipts and outbox before admitting writes. Readiness is reported per mode. Shutdown refuses new work, finishes or records in-flight outcomes and releases resources. Upgrades preserve pinned revisions, history, permissions, event identities and published operations; changes are additive within a version, breaking changes use a new version with notice and migration, and incompatible mixed-version writers are refused.
+
+| Setting (`recruitment.`) | Type and default | Constraint |
+|---|---|---|
+| requiredEvidence | list; `approval` | funding, capacity, approval, legal; policy floors cannot be removed |
+| independentApproval | boolean; true | requisitions and offers |
+| publicIntakeEnabled | boolean; false | requires guest authentication and abuse limits |
+| defaultOpenDays | integer; 28 | 1–365 |
+| offerResponseDays | integer; 7 | 1–90 |
+| panelMinimum | integer; 1 | 1–10; plan may only raise |
+| documents | count 5, fileMiB 10, totalMiB 25 | installation ceilings apply |
+| retention | §4 periods | positive; qualified limits take precedence |
+| disposalMode | review | review or automatic; automatic needs approved policy |
+| talentPoolEnabled | boolean; false | consent notice required |
+| monitoringEnabled, monitoringMinimumCohort | false; 10 | cohort 5–100 |
+| assistiveEnabled | boolean; false | §2.10 conditions |
+| channels, providerBindings | empty | approved connections only |
+| defaultLocale | BCP 47; `en-GB` | supported tag |
+
+Precedence is installation floor, tenant, then owner; narrower levels may only tighten security, privacy and limit settings. Configuration stores values and controls change; Recruitment validates meaning and records the effective revision with decisions. Changes apply to new actions and never rewrite presented offers or pinned revisions. Changing a setting needs Configuration's own authority. There are no secret-valued settings.
+
+## 6. Presentation, help and internationalisation
+
+The standard presentation is optional, uses only §3 operations and remains subject to the same server checks. Apply the Presentation Standard (see [RESOURCES.md](RESOURCES.md)), including its shared visual language and screen checklist, and the effective theme. The host owns the application shell, sidebar, global Help, branding and placement. Default roots are `/careers` (public), `/recruitment/my` (candidate) and `/recruitment` (staff). Screens and main panels are embeddable.
+
+### 6.1 Experience principles
+
+- **One obvious next step.** Each screen has at most one primary action, labelled with a verb and its object, such as “Submit application” or “Approve offer”.
+- **Say what happens next.** After every action, show what was done, who acts now and by when.
+- **Explain in place.** A short sentence under the page title states the purpose. Unfamiliar fields and consequences are explained beside them; Help adds depth but is never needed to finish a task.
+- **Show only what is needed.** Lead with work and decisions; put history, provenance and technical detail in labelled disclosures.
+- **Never ask twice or lose work.** Save drafts on the server, prefill known values for confirmation, keep input after errors and return lists to the same filters and position.
+- **Preview before commitment.** Adverts, forms, offers, notices, handovers and bulk actions show exactly what others will receive.
+- **Plain words.** Use “Vacancy” for a public campaign, “Check your answers” rather than “Validate”, and never show internal codes, identifiers or state names to candidates.
+
+### 6.2 Visual design
+
+The presentation looks calm, spacious and dependable. Colour, type, radius, spacing, elevation and density come only from theme tokens; Recruitment defines no palette or font. The accepted Configuration interface is the adaptive reference and Logging the reference for dense staff lists.
+
+| Surface | Character | Composition |
+|---|---|---|
+| Public | Welcoming, editorial, suited to the employer's brand | Organisation name and supplied logo; large page title; generous spacing; advert text no wider than 75 characters; key facts panel |
+| Candidate | Quiet and reassuring | Single column up to 45rem; large controls; progress and next step first |
+| Staff | Efficient and scannable | Rounded workspace, icon and text section navigation with neutral selected fill and bottom indicator, toolbar, then lists or a main column with a context panel |
+| Operations | Diagnostic | Status summary, then compact detail lists |
+
+**Hierarchy.** Page title, one-line purpose, primary action, filters, then content. Section headings divide content; avoid cards inside cards. Numbers appear only when they lead to a filtered list. Decorative illustration, gradients, candidate photographs and charts without a decision to support are excluded. A candidate is shown by name, or a neutral reference in anonymised stages.
+
+**Buttons.** Primary is filled, secondary outlined or quiet, destructive uses the danger role and is separated from routine actions. Disabled actions that a permitted user might expect state why, such as “Two more evaluations needed”.
+
+**Status.** Every status is a passive badge with text and icon, using these meaning roles consistently:
+
+| Role | Examples |
+|---|---|
+| Neutral | Draft, closed, withdrawn, cancelled |
+| Information | Submitted, scheduled, presented, in progress |
+| Success | Approved, open, confirmed, accepted, satisfied |
+| Warning | Due soon, awaiting approval, pending, unknown, stale, review required |
+| Danger | Overdue, failed, rejected publication or file, quarantined |
+
+A candidate's unsuccessful outcome is neutral, never danger. Colour never carries meaning alone.
+
+**Recurring patterns.** A *progress path* shows the candidate's steps (applied, review, interview, decision, offer) and only those the campaign discloses. A *next-action panel* states the action, deadline with time zone and primary button. A *criteria grid* pairs each criterion with evidence and rating, with “Not yet evidenced” distinct from zero. A *context panel* holds status, owner, dates and related records. A *receipt* shows outcome, reference and what follows.
+
+**Adaptation.** Layout follows container width. From 64rem, detail screens use a main column and context panel. From 48rem, the panel collapses below a summary. Narrower, lists become labelled stacked rows, comparison shows one candidate at a time with a selector, filters open in a panel showing the active count, and the primary action stays in a bottom bar that never covers content or focus. Motion is brief, explains change only and respects reduced motion.
+
+### 6.3 Navigation
+
+| Audience | Destinations |
+|---|---|
+| Public | Vacancies; My applications |
+| Candidate | Applications; Invitations; Privacy and preferences |
+| Staff | Overview; Requisitions; Campaigns; Candidates; Interviews; Offers; Requests; Talent pool; Reports; Administration |
+| Agency | Vacancies; My submissions |
+| Operator | Operations |
+
+Show only permitted destinations; a panel member with no other duties sees Overview and their assignments. The selected organisation is always named. Changing it clears previous data, selections and filters. Detail screens have breadcrumbs or a back link to the originating list. Deep links open the exact record after sign-in and permission checks.
+
+### 6.4 Screens
+
+**Public and candidate**
+
+| Screen | Layout and content | Actions and states | Operations |
+|---|---|---|---|
+| Vacancies `/careers` | Search, location and category filters; result rows with title, organisation, location and work mode, pay, closing date | “No open vacancies” and “No matches” with Clear filters | listPublicVacancies, listInternalVacancies |
+| Vacancy `/careers/{id}` | Title, key facts (pay, location, type, closing time), About, What you will do, What we need split into essential and desirable, How we decide, privacy notice, adjustments and other ways to apply | “Apply”; closed adverts say so and remove Apply | getPublicVacancy, getInternalVacancy |
+| Apply `/careers/{id}/apply` | Steps: Verify contact, About you, Questions, Documents, Check answers. “Step 2 of 5”, estimated time, saved indicator, required fields marked, optional ones labelled | Back, Save and finish later, Continue, Submit application; upload progress and checking state per file; receipt with reference and next steps | startApplication, saveApplication, addDocument, removeDocument, submitApplication, submitMonitoring |
+| My applications `/recruitment/my` | Next-action panels first, then rows with role, organisation, plain status and last update | Empty state links to vacancies | listMyApplications, claimApplication |
+| My application `/recruitment/my/{id}` | Progress path, next action, messages, interview, documents, what you sent | Send message, Choose time, Ask for adjustment, Withdraw (with effect explained), Request feedback or review | getMyApplication, sendMessage, chooseInterviewSlot, requestOtherSlot, requestAdjustment, withdrawApplication, submitRequest |
+| Offer | Key terms as a readable summary, full document, conditions, respond-by time | Accept offer and Decline offer with equal clarity; confirmation restates terms; no pre-selected answer or countdown pressure | respondToOffer |
+| Privacy and preferences | Contacts, language, channel, pool choices, what is held and why | Save, Download my data, Make a privacy request | updateMyDetails, setPoolConsent, requestMyExport, getMyExport, submitRequest |
+
+**Staff, agency and operator**
+
+| Screen | Layout and content | Actions and states | Operations |
+|---|---|---|---|
+| Overview | “Needs your attention” list grouped Overdue, Due today, Coming up; each row says what, for whom and by when; then open campaigns with stage counts | One action opens the exact task; “You're up to date” when empty | getWorkQueue, listCampaigns |
+| Requisitions | List with title, hiring manager, openings filled of total, state | New requisition | listRequisitions |
+| Requisition | Form in sections: Role, Openings and pay, Why, Evidence. Context panel: approval progress and openings | Submit for approval; approver sees a summary, changes since last approval and Approve or Return with reason | getRequisition, saveRequisition, transitionRequisition, recordAuthorityEvidence, releaseOpening |
+| Campaigns | List with title, visibility, closing date, applications, channel status; start blank, from template or copy | New campaign | listCampaigns, copyRecord, listTemplates |
+| Campaign editor | Tabs: Advert, Application form, Assessment plan, Team, Publishing. Readiness checklist links each missing item to its field | Preview as candidate, Request approval, Approve, Publish, Extend, Close; per-channel status with last evidence time | getCampaign, saveCampaign, validateCampaign, transitionCampaign, setCampaignTeam, setAgencyAccess, publishAdvert, withdrawAdvert, saveTemplate |
+| Candidates `/recruitment/candidates` | Campaign selector; stage summary; stage board or sortable table (user's choice); card shows name or reference, stage age, flags, evaluation coverage | Search, filter, Add application; select rows for stage move or reviewed rejection; board drag has a “Move to” equivalent | listApplications, enterApplication, changeStage, rejectApplications, releaseNotices |
+| Application | Header with name or reference, stage and next step. Tabs: Application, Evidence, Interviews, Messages, History. Document preview beside answers on wide screens | Move stage, Schedule interview, Message; restricted detail opens only after stating purpose; previous and next within the list | getApplication, getDocument, getRestrictedDetail, getHistory, sendMessage, saveInterview, answerAdjustment, reopenApplication |
+| Evaluation | Evidence beside the criteria grid; each criterion shows its description and rating scale in words; notes field; progress “4 of 6 rated” | Autosaved draft, Declare conflict, Submit with notice that changes create a new version; others' ratings stay hidden until then | saveEvaluation, submitEvaluation, declareConflict |
+| Interviews | Agenda by day with time zone, participants, mode, adjustment marker where permitted | Offer times, Reschedule, Record outcome; clashes and unanswered invitations highlighted | listInterviews, saveInterview |
+| Selection | Candidates side by side by criterion, coverage, flags and score, ordered by name unless the user sorts; openings remaining always visible | Select, Add to reserve, Not select, each with reasons; blockers listed with links | getEvaluations, resolveConflict, recordSelection |
+| Offers and handover | List by state and date. Offer editor with approved limits shown beside terms; conditions checklist; handover payload preview and status timeline | Request approval, Approve, Send, Withdraw; Retry appears only after reconciliation | saveOffer, transitionOffer, decideCondition, listHandovers, getHandover, recordHandoverOutcome |
+| Requests and retention | Queue with type and due date; decision view shows original decision and evidence; disposal preview lists records, holds and custodians | Decide with reasons; Place hold; Delete records requires typed confirmation and shows each custodian's result | listRequests, decideRequest, placeHold, releaseHold, listDisposals, executeDisposal, executePrivacyAction |
+| Talent pool | Stated purpose, consented candidates, consent expiry | Search, Invite to apply | searchPool, inviteFromPool |
+| Reports | Period and owner filters; few headline measures with definitions, then tables with optional charts | Export; missing data shown as unavailable, never zero | getReport, requestExport, getExport |
+| Administration | Settings with effective value and source; templates; providers and authority; imports | Preview changes before applying; import shows row-by-row results | listTemplates, saveTemplate, listProviders, configureProvider, previewSync, applySync, importApplications; Configuration for settings |
+| Agency | Invited vacancies with expiry; submission form with permission evidence; own submissions | Submit candidate | listAgencyCampaigns, submitAgencyApplication, listAgencyApplications |
+| Operations `/recruitment/operations` | Readiness, oldest pending work, quarantine, file assessment and provider status; no candidate content | Inspect and replay with confirmation | getHealth, reconcileWork |
+
+People, positions, employers and settings are chosen through their owners' public lookup or management contracts, never retyped identifiers. Any screen reads an uncertain outcome with getOperation. getSearchSource, getReportSource and receiveProviderUpdate are headless.
+
+### 6.5 Core journeys
+
+| Journey | Experience |
+|---|---|
+| Candidate applies | Read the advert without signing in → Apply → verify → four short steps → receipt. A phone user can complete it, resume later and attach a file from the device |
+| Candidate follows up | Notice link → verify → the one thing to do is at the top → done, with a receipt |
+| Manager opens a role | New requisition, optionally from a Job position → submit → approval progress visible without chasing |
+| Recruiter launches | Start from a copy or template → work through the readiness checklist → preview → approve and publish |
+| Panel member evaluates | Overview task → evidence and criteria together → submit → next assigned candidate |
+| Decision and offer | Compare by criterion → record reasons → prepare offer → approval → send → conditions → handover |
+| Officer handles a challenge | Due queue → original decision and evidence → outcome and reasons → candidate notice preview |
+
+### 6.6 Feedback, forms and accessibility
+
+Loading keeps the layout stable. Lists distinguish nothing yet, no matches, not permitted and unavailable, each with a useful next step where one exists. Validate a field on leaving it and the whole step on Continue, with an error summary linked to fields and messages saying how to fix them. Disable repeat submission while pending. Use inline confirmation for routine success and a dialog, with safe Cancel default, only for consequential or irreversible actions; name the target and effect. A conflict keeps the user's input and shows what changed. Uncertain outcomes say “We're checking whether this went through” and offer status, not resubmission. Never show pending publication, delivery or handover as complete.
+
+Meet WCAG 2.2 AA: keyboard operation, visible focus, one main landmark, labelled controls, status announcements, non-drag alternatives, table alternatives to boards and charts, 44 px targets, reflow from 320 px, text resizing, high contrast and reduced motion. Allow paste and password-manager use in verification, require no puzzle or memory test, and warn before session expiry while preserving the draft. No names, contacts or candidate data in titles, URLs, referrers or browser storage.
+
+### 6.7 Help and internationalisation
+
+**Help.** Recruitment owns versioned `help/` resources with contexts vacancies, apply, my-applications, offer-response, privacy, overview, requisitions, campaigns, candidates, application, evaluation, interviews, selection, offers, handover, rights, pool, reports, admin, agency and operations, plus `recovery`, `permissions` and `errors`. Each explains purpose, fields, actions, states and what to do next, filtered by audience: public, candidate, staff by permission, agency and operator. Guidance covers fair criteria, structured evaluation, adjustments, offers, uncertainty and retention. Essential instructions stay on screen when Help is absent. Developer documentation covers composition, operations, models, errors, events, handover, ports and recovery, with worked native and headless journeys.
+
+**Internationalisation.** Recruitment owns `i18n/` keys under `recruitment.screen.<context>.*`, `recruitment.state.*`, `recruitment.notice.*`, `recruitment.report.*`, `recruitment.permission.*` and `recruitment.error.*`, with complete `en-GB` covering every label, field, action, state, validation message, confirmation, notice and announcement in each context. Use typed parameters, plural rules, right-to-left support and BCP 47 negotiation: chosen locale, its language, campaign default, then `en-GB`. Format dates, numbers and money through platform locale contracts; show deadlines with time zone and never convert currency. Adverts, forms and offer text are content: translations are reviewed and approved with the revision, fallback language is labelled and machine translation is never published unreviewed. Candidate answers stay in their original language.
+
+## 7. Acceptance criteria
+
+| Gate | Outcome | Acceptance condition |
+|---|---|---|
+| G2 | Native journey (§2.3–2.7) | With no optional provider: approve two openings, publish internally, enter and submit applications, evaluate, interview, select, offer, accept and record a manual engagement; states and history remain distinct |
+| G2 | Lifecycles | Every allowed and forbidden transition, closing boundary, expiry, reapproval, cancellation, reopen and release behaves as specified without a scheduler |
+| G2 | Concurrency | Competing selections never exceed openings; one exclusive slot and one active application win; same-key replay returns the receipt; changed input conflicts; lost responses reconcile |
+| G2 | Fair selection (STD-B) | Independent evaluation hidden until submission; score formula, coverage, ties and recusal verified; rules and suggestions never reject; missing and revoked evidence stay qualified |
+| G2 | Isolation and authority | Cross-tenant, cross-owner, cross-candidate, agency, unassigned panel, conflicted and self-application attempts fail without disclosure through typed, HTTP, file, cursor, count, export, event and worker paths; revocation takes effect |
+| G2 | Public intake | Guest verification, enumeration resistance, limits, hostile files and unavailable assessment verified; no account or membership created |
+| G2 | Offers and handover (REC-05, REC-12) | Superseded or expired revision cannot be accepted; unreachable Employment leaves accepted offer pending; duplicate and contradictory outcomes are safe; payload excludes restricted data |
+| G2 | Authority evidence (FAC-D01/D04) | Missing, expired or unknown mandatory evidence blocks approval; attestation is labelled; release stays outstanding until evidenced |
+| G2 | Publication and providers | Acknowledgement never shows confirmed; withdrawal tracked; duplicate callback harmless; external mirrors cannot overwrite native authority |
+| G2 | Policy (STD-A) | Unknown mandatory law or authority holds only affected actions; new policy changes future decisions while history keeps its basis |
+| G2 | Rights and retention (STD-C, STD-D) | Appeal, correction, export, erasure, hold, pool expiry, monitoring suppression and per-custodian disposal outcomes verified; restore does not resurrect erased data |
+| G2 | Contract completeness | Every operation, route, permission, screen action, error, event and setting reconciles in both directions |
+| G2 | Performance and recovery | §2.11 load, latency, limits, throttling, delivery and recovery targets met on a representative conforming deployment |
+| G3 | Independent consumption | A consumer using only `CONTRACT.md` and real required providers completes the headless journey, rejection, appeal, disposal and restart |
+| G3 | Screens and states (§6.3–6.4, §6.6) | Every listed screen, action, empty, error, conflict, pending and uncertain state works with its stated operations and permissions; no permitted task lacks a route from navigation |
+| G3 | Visual quality (§6.2) | Representative screens reviewed at 320, 390, 768, 1024, 1440 and 1920 px, narrow containers, light, dark and high contrast; hierarchy, status roles and spacing consistent; no overflow or clipping; owner visual approval recorded |
+| G3 | Usability (§6.1, §6.5) | In moderated sessions with at least five first-time users per candidate, manager and recruiter role, and keyboard and screen-reader users included, at least four in five complete each core journey without help, no one commits an unintended irreversible action, and serious problems found are fixed and retested; a candidate with details ready applies on a phone in under 10 minutes |
+| G3 | Accessibility and independence | Keyboard, screen-reader, locale and right-to-left checks and the Presentation Standard checklist pass; disabled presentation leaves headless complete |
+| G4 | Composition | Real IAM, policy, files, delivery, Audit and events across two tenants prove isolation and recovery within the composition budget; optional Job, Employment, Accounting, Integrations, Reporting and Search journeys use public contracts only |
+
+Representative scenarios:
+
+| Scenario | Required behaviour |
+|---|---|
+| Stale mandatory policy | Consequential action held; unrelated drafting continues |
+| Unsupported assessment method | Human review required with qualified evidence |
+| Candidate cannot use the online form | Accessible alternative entry; same criteria and rights |
+| Expired retention under legal hold | Disposal deferred with recorded reason; access not widened |
+| Channel acknowledges but sends no proof | Pending or unknown; repeated callback has one effect |
+| Position revised while advertising | Pinned revision kept; campaign flagged for review |
+| Candidate applies to two employers | Two isolated records; neither employer learns of the other |
+| Hiring manager applies for their own team's role | No access to panel, peers' files or own assessment |
+| Qualification revoked before selection | Decision flagged; no automatic rejection |
+
+Jurisdiction-specific rules are supplied by Legal Compliance and organisational policy rather than fixed here. Implementation, verification, legal assurance and release remain separate gates. See §10 for outstanding cross-owner reconciliation.
+
+## 8. Typed integration boundary
+
+### 8.1 Entry points and invocation
+
+The proposed package is native ESM with declarations and no installation scripts. Headless operation has no Nuxt, Vue or browser requirement. After independent acceptance, the host installs the accepted development revision with its normal package manager and commits its genuine lockfile. Nothing is installable from this documentation candidate.
+
+| Export | Environment | Surface |
+|---|---|---|
+| . | Server | composeRecruitment, RecruitmentService, RecruitmentComposition, lifecycle and bound server operations |
+| ./contracts | Shared | Types and constants in this section, permission names, event definitions, validated wire schemas, settings definitions and error catalogue |
+| ./nuxt | Nuxt host | Optional registration of the same service and enabled HTTP, presentation, help and locale contributions |
+| ./presentation | Vue/Nuxt | RecruitmentScreen, recruitment navigation descriptors and message/help context keys |
+| ./capability | Discovery | capability.json |
+
+No private import, direct SQL, provider SDK, global singleton, mandatory Nuxt inheritance or separately deployed Recruitment service is required. The optional Nuxt adapter consumes the same composed service; it must not create a second instance or alternate authority path. All operations are asynchronous and return closed results, not raw exceptions. Server call context is supplied by the verified transport or composed workload; possession of a reference, a client-provided context or a TypeScript cast never grants access.
+
+The interfaces below define serialisable data, not persistence rows. Lists are read-only in responses; clients may not submit common owner, actor, revision or timestamp fields as changes. Id is canonical lowercase UUID text; Instant is UTC ISO 8601 millisecond precision; DateOnly is YYYY-MM-DD; timestamps and currency validity are assessed through authoritative contracts. Revisions are positive safe integers, opaque source revisions are nonempty strings; locale and zone use BCP 47 and IANA names. A Decimal is finite base-10 text, never a floating point currency value. Optional fields are omitted, not null, unless explicitly nullable. All JSON objects reject unknown input fields, duplicate keys and non-finite numbers; response readers tolerate additive fields. Every string, collection and numeric bound in §§2–5 applies to runtime validation; enforce aggregate request bounds even where no smaller field bound is prescribed. Reference fields are data, never paths or remote fetch URLs.
+
+```ts
+export type Id = string
+export type Instant = string
+export type DateOnly = string
+export type Decimal = string
+export type Locale = string
+export type Zone = string
+export type Version = number
+export type RecordType =
+  | 'requisition' | 'opening' | 'campaign' | 'application' | 'evaluation'
+  | 'interview' | 'offer' | 'handover' | 'request' | 'publication'
+  | 'template' | 'hold' | 'disposition' | 'provider' | 'candidate' | 'document'
+  | 'conflict' | 'adjustment' | 'decision' | 'condition' | 'message' | 'notice' | 'pool-consent'
+export type Ref = { id: Id; type: RecordType; version: Version }
+export type SourceRef = {
+  source: string; id: string; revision: string; observedAt: Instant
+  qualification: 'confirmed' | 'attested' | 'pending' | 'stale' | 'unknown' | 'revoked' | 'disputed'
+}
+export type Owner = { tenantId: Id; ownerGroupId: Id }
+export type Target = Owner & { id: Id }
+export type Caller = { request: unknown } // opaque trusted transport input; never wire data
+export type Scope = Owner & { installationId: Id }
+export type Write = { requestId: string; expectedVersion: Version }
+export type Create = { requestId: string }
+export type Update = Target & Write
+export type New = Owner & Create
+export type Outcome = 'committed' | 'accepted-pending' | 'rejected' | 'uncertain'
+export type Receipt = {
+  requestId: string; resource?: Ref; version?: Version; at: Instant
+  outcome: Outcome; code?: ErrorCode; correlation: string
+}
+export type ErrorSuffix = 'invalid' | 'limit' | 'unsupported-file' | 'file-unassessed'
+  | 'unauthenticated' | 'forbidden' | 'assurance-required' | 'self-action'
+  | 'conflicted' | 'not-found' | 'stale-version' | 'idempotency-conflict'
+  | 'invalid-state' | 'closed' | 'duplicate' | 'no-opening' | 'slot-taken'
+  | 'offer-changed' | 'authority-required' | 'policy-blocked' | 'held'
+  | 'cursor-expired' | 'source-conflict' | 'throttled' | 'unavailable' | 'uncertain' | 'internal'
+export type ErrorCode = `recruitment.${ErrorSuffix}`
+export type Failure = {
+  code: ErrorCode; messageKey: `recruitment.error.${ErrorSuffix}`
+  outcome: 'rejected' | 'uncertain'; correlation: string
+  fieldIssues?: readonly { path: string; code: ErrorCode; parameters?: Readonly<Record<string,string|number|boolean>> }[]
+  retryAfterSeconds?: number
+}
+export type Result<T> = { ok: true; value: T } | { ok: false; error: Failure }
+export type Page<T> = {
+  items: readonly T[]; nextCursor?: string; asOf: Instant
+  completeness: 'complete' | 'partial' | 'unavailable'; redactions: readonly string[]
+}
+export type Filter = {
+  ids?: readonly Id[]; state?: readonly string[]; stageId?: Id; source?: ApplicationSource
+  from?: Instant; to?: Instant; text?: string; campaignId?: Id; location?: string; category?: string
+}
+export type Query = Owner & {
+  filters?: Filter; cursor?: string; limit?: number
+  sort?: 'date' | 'title' | 'stage' | 'score'; direction?: 'asc' | 'desc'
+}
+export type Bulk<T> = { items: readonly { index: number; result: Result<T> }[]
+  completeness: 'complete' | 'partial' | 'unavailable' }
+export type Money = { amount: Decimal; currency: string; period: string }
+export type MoneyRange = { minimum: Money; maximum: Money }
+export type Meta = Scope & { id: Id; version: Version; createdAt: Instant; createdBy: SourceRef }
+export type EvidenceKind = 'funding'|'capacity'|'approval'|'legal'
+export type AuthorityEvidence = {
+  kind: EvidenceKind; sourceRef: SourceRef; scope: Scope; quantity?: number; amount?: Money
+  validFrom: Instant; validUntil?: Instant; confirmation: 'source-confirmed'|'manually-attested'
+  status: 'valid'|'expired'|'revoked'|'unknown'; reason?: string
+}
+export type RequisitionState = 'draft'|'pending-approval'|'approved'|'rejected'|'suspended'|'expired'|'closed'|'cancelled'
+export type OpeningState = 'available'|'reserved'|'committed'|'filled'|'cancelled'
+export type RequisitionFields = {
+  code: string; title: string; employerRef?: SourceRef; positionRef?: SourceRef; roleSummary?: string
+  openingCount: number; category: string; location: string; payRange?: MoneyRange; justification: string
+  hiringManagerRef: SourceRef; targetStart?: DateOnly; validUntil?: Instant
+}
+export type Opening = Meta & { requisitionId: Id; number: number; state: OpeningState
+  applicationId?: Id; capacityRef?: SourceRef }
+export type Requisition = Meta & RequisitionFields & { state: RequisitionState
+  authorityEvidence: readonly AuthorityEvidence[]; openings: readonly Opening[] }
+export type AdvertContent = {
+  title: string; summary: string; description: string; requirements: readonly string[]
+  payDisclosure: string; location: string; workMode: string; category: string
+  language: Locale; translations: readonly { locale: Locale; title: string; summary: string; description: string
+    requirements: readonly string[]; payDisclosure: string; closingStatement: string; adjustmentContact: string }[]
+  closingStatement: string; adjustmentContact: string
+}
+export type AdvertRevision = Meta & AdvertContent & { number: number; contentDigest: string }
+export type QuestionType = 'text'|'long-text'|'single-choice'|'multiple-choice'|'boolean'|'number'|'date'|'file'
+export type Answer = string|number|boolean|readonly string[]
+export type Question = {
+  id: Id; type: QuestionType; label: string; purpose: string; required: boolean; stage?: Id
+  classification: 'I'|'C'|'R'; choices?: readonly { id: string; label: string }[]
+  screeningRule?: { comparison: 'equals'|'not-equals'|'less-than'|'greater-than'|'contains'; value: Answer }
+}
+export type FormContent = { questions: readonly Question[]; declarations: readonly { id: Id; text: string; required: boolean }[]
+  candidateNoticeRef: SourceRef }
+export type Criterion = { id: Id; description: string; importance: 'essential'|'desirable'
+  alternativeGroup?: Id; weight: number; ratingScale: readonly { rating: number; label: string }[]
+  evidenceExpected: string; method: string; sourceRef?: SourceRef }
+export type PlanContent = { stages: readonly { id: Id; title: string; mandatory: boolean; criterionIds: readonly Id[] }[]
+  criteria: readonly Criterion[]; panelMinimum: number; anonymisedStages: readonly Id[]; scoring: boolean }
+export type FormRevision = Meta & FormContent
+export type PlanRevision = Meta & PlanContent
+export type Assignment = { principalRef: SourceRef; duties: readonly string[]; stageIds: readonly Id[]; applicationIds?: readonly Id[] }
+export type Invitation = { agencyRef: SourceRef; expiresAt: Instant }
+export type CampaignState = 'draft'|'approved'|'open'|'closed'|'cancelled'
+export type CampaignFields = {
+  requisitionId?: Id; purpose: 'vacancy'|'speculative'; poolPurpose?: string; poolExpiry?: Instant
+  visibility: 'public'|'internal'|'invited'; opensAt: Instant; closesAt?: Instant; maxApplications?: number
+  advert: AdvertContent; form?: FormContent; plan?: PlanContent
+}
+export type PublicationState = 'requested'|'acknowledged'|'confirmed'|'rejected'|'unknown'
+  | 'update-requested'|'withdrawal-requested'|'withdrawn'
+export type Publication = Meta & { campaignId: Id; advertRevisionId: Id; channelRef: SourceRef
+  action: 'publish'|'update'|'withdraw'; state: PublicationState; remoteRef?: SourceRef
+  evidence: readonly SourceRef[]; observedAt: Instant }
+export type Campaign = Meta & Omit<CampaignFields,'advert'|'form'|'plan'> & {
+  state: CampaignState; advert: AdvertRevision; form?: FormRevision; plan?: PlanRevision
+  teamAssignments: readonly Assignment[]; agencyInvitations: readonly Invitation[]
+  publications: readonly Publication[]; reviewRequired: boolean
+}
+export type PublicVacancy = {
+  campaignId: Id; advertRevisionId: Id; number: number; organisation: string; title: string
+  summary: string; description: string; requirements: readonly string[]; payDisclosure: string
+  location: string; workMode: string; category: string; language: Locale; opensAt: Instant
+  closesAt?: Instant; closingStatement: string; adjustmentContact: string
+  acceptingApplications: boolean
+}
+export type VacancyDetail = PublicVacancy & {
+  form?: { questions: readonly Pick<Question,'id'|'type'|'label'|'required'|'choices'>[]; declarations: FormContent['declarations'] }; notice: SourceRef; noticeText: string
+}
+export type VacancyQuery = { owner?: Owner; filters?: Filter; locale?: Locale; cursor?: string; limit?: number }
+export type Contact = { kind: 'email'|'telephone'; value: string }
+export type VerifiedContact = Contact & { verified: boolean }
+export type CandidateFields = { displayName: string; contacts: readonly Contact[]
+  preferredLocale: Locale; preferredChannel?: string }
+export type Candidate = Meta & Omit<CandidateFields,'contacts'> & {
+  contacts: readonly VerifiedContact[]; principalRef?: SourceRef; guestRef?: SourceRef
+}
+export type ApplicationSource = 'direct'|'internal'|'agency'|'staff-entered'|'provider'|'pool'
+export type ApplicationStatus = 'draft'|'submitted'|'active'|'selected'|'unsuccessful'|'withdrawn'|'closed'
+export type Answers = readonly { questionId: Id; value: Answer }[]
+export type AssessmentStatus = 'pending'|'passed'|'failed'|'unknown'
+export type Document = Meta & { applicationId: Id; purpose: string; name: string; mediaType: string
+  size: number; digest: string; assessmentStatus: AssessmentStatus }
+export type Application = Meta & { candidateId: Id; campaignId: Id; source: ApplicationSource
+  agencyRef?: SourceRef; representationEvidence?: SourceRef; advertRevisionId: Id
+  formRevisionId?: Id; planRevisionId?: Id; answers: Answers; documents: readonly Document[]
+  stageId?: Id; status: ApplicationStatus; submittedAt?: Instant; receiptRef?: string; flags: readonly string[] }
+export type CandidateDocument = Pick<Document,'id'|'purpose'|'name'|'mediaType'|'size'|'assessmentStatus'>
+export type CandidateApplication = {
+  id: Id; version: Version; vacancy: PublicVacancy; ownDetails: CandidateFields; answers: Answers
+  documents: readonly CandidateDocument[]; status: ApplicationStatus; submittedAt?: Instant
+  nextAction?: { kind: string; dueAt?: Instant }; interviews: readonly CandidateInterview[]
+  offers: readonly CandidateOffer[]; messages: readonly CandidateMessage[]; requests: readonly CandidateRequest[]
+}
+export type StaffApplication = {
+  id: Id; version: Version; campaignId: Id; source: ApplicationSource; stageId?: Id
+  status: ApplicationStatus; submittedAt?: Instant; flags: readonly string[]
+  candidate?: Pick<Candidate,'id'|'displayName'|'contacts'|'preferredLocale'>
+  answers?: Answers; documents?: readonly CandidateDocument[]; coverage?: Coverage; score?: number
+}
+export type Rating = { criterionId: Id; rating?: number; finding: 'met'|'not-met'|'not-evidenced'
+  evidence: readonly SourceRef[]; notes: string }
+export type Evaluation = Meta & { applicationId: Id; stageId: Id; evaluatorRef: SourceRef
+  ratings: readonly Rating[]; recommendation: string; submittedAt?: Instant; supersedesId?: Id }
+export type Coverage = { criterionId: Id; submitted: number; required: number; mean?: number }
+export type EvaluationView = { evaluations: readonly Evaluation[]; coverage: readonly Coverage[]; score?: number }
+export type InterviewState = 'proposed'|'scheduled'|'completed'|'cancelled'|'no-show'
+export type Slot = { id: Id; start: Instant; end: Instant; exclusive: boolean }
+export type InterviewFields = { stageId: Id; mode: string; locationOrLinkRef: SourceRef
+  timeZone: Zone; slots: readonly Slot[]; participants: readonly SourceRef[] }
+export type Interview = Meta & InterviewFields & { applicationId: Id; chosenSlot?: Id; state: InterviewState }
+export type CandidateInterview = Pick<Interview,'id'|'version'|'mode'|'locationOrLinkRef'|'timeZone'|'slots'|'chosenSlot'|'state'>
+export type ConditionState = 'pending'|'satisfied'|'failed'|'waived'|'unknown'
+export type ConditionInput = { type: string; description: string; requiredBeforeEngagement: boolean }
+export type Condition = ConditionInput & { id: Id; state: ConditionState; evidence: readonly SourceRef[]; decidedBy?: SourceRef }
+export type OfferState = 'draft'|'approved'|'presented'|'accepted'|'declined'|'expired'|'withdrawn'
+export type OfferTerms = { title: string; pay: Money; hours: Decimal; location: string
+  start: DateOnly; contractType: string; probation: string; documentRef?: SourceRef }
+export type Offer = Meta & { applicationId: Id; openingId: Id; revision: number
+  terms: OfferTerms; conditions: readonly Condition[]; respondBy: Instant; state: OfferState; responseEvidence?: SourceRef }
+export type Decision = { id: Id; applicationId: Id; kind: 'screen-out'|'progress'|'select'|'reserve'|'reject'|'reopen'|'correct'
+  reasonCode: string; reasonText: string; evidence: readonly SourceRef[]; planRevision: Id; policyRevision: string
+  actor: SourceRef; recordedAt: Instant; corrects?: Id }
+export type Notice = { id: Id; applicationId: Id; kind: string; channel: string; contentRevision: string
+  intentAt: Instant; delivery: 'pending'|'delivered'|'failed'|'unknown' }
+export type Conflict = { id: Id; version: Version; actorRef: SourceRef; campaignId: Id; applicationId?: Id
+  nature: string; resolution?: string }
+export type StaffApplicationDetail = StaffApplication & { interviews?: readonly Interview[]; messages?: readonly CandidateMessage[]
+  decisions?: readonly Decision[]; offers?: readonly Offer[]; notices?: readonly Notice[]; conflicts?: readonly Conflict[]
+  requests?: readonly RecruitmentRequest[]; advertRevisionId?: Id; formRevisionId?: Id; planRevisionId?: Id }
+export type CandidateOffer = Pick<Offer,'id'|'version'|'revision'|'terms'|'respondBy'|'state'> &
+  { conditions: readonly Pick<Condition,'id'|'type'|'description'|'state'|'requiredBeforeEngagement'>[] }
+export type HandoverState = 'pending'|'acknowledged'|'rejected'|'engagement-confirmed'|'unknown'|'revoked'
+export type HandoverPayload = {
+  offerId: Id; offerRevision: number; candidate: CandidateFields; terms: OfferTerms
+  position?: SourceRef; capacity?: SourceRef
+  conditions: readonly { type: string; state: ConditionState; evidence: readonly SourceRef[] }[]
+  sourceRevisions: readonly SourceRef[]
+}
+export type Handover = { id: Id; version: Version; payloadDigest: string; state: HandoverState
+  payload?: HandoverPayload; engagementRef?: SourceRef; rejectionCode?: string; attempts: number }
+export type RequestKind = 'appeal'|'feedback'|'correction'|'rights'
+export type Right = 'access'|'export'|'restriction'|'objection'|'erasure'
+export type RequestState = 'received'|'under-review'|'upheld'|'rejected'|'withdrawn'
+export type CandidateRequest = { id: Id; version: Version; kind: RequestKind; state: RequestState
+  grounds: string; dueAt?: Instant; outcome?: string }
+export type RecruitmentRequest = Meta & CandidateRequest & { applicationId: Id; decisionId?: Id
+  privacyCaseRef?: SourceRef; assigneeRef?: SourceRef; amendmentRef?: Ref }
+export type CandidateMessage = { id: Id; direction: 'inbound'|'outbound'; text: string
+  documents: readonly CandidateDocument[]; sentAt: Instant }
+export type PoolMember = { candidateId: Id; consentId: Id; purpose: string; displayName: string; expiresAt: Instant }
+export type TemplateKind = 'advert'|'form'|'plan'|'message'|'offer'
+export type TemplateContent = AdvertContent|FormContent|PlanContent|OfferTerms|{ text: string }
+export type Template = Meta & { kind: TemplateKind; content: TemplateContent; locale: Locale }
+export type FactClass = 'advert-status'|'applications'|'stages'|'interviews'|'offers'
+export type ProviderBinding = { id: Id; version: Version; campaignId: Id; connectionRef: SourceRef
+  kind: 'channel'|'ats'; authority: Readonly<Record<FactClass,'native'|'external'>>
+  mappingVersion: string; state: 'draft'|'active'|'suspended'|'retired' }
+export type ProviderFact = { kind: FactClass; remoteRef: SourceRef; observedAt: Instant
+  applicationId?: Id; publicationId?: Id; state: string; evidence: readonly SourceRef[] }
+export type SyncComparison = { asOf: Instant; matches: number; changes: readonly ProviderFact[]
+  conflicts: readonly { source: SourceRef; code: ErrorCode }[]; completeness: Page<never>['completeness'] }
+export type HistoryItem = { resource: Ref; action: string; actor: SourceRef; at: Instant
+  reasonCode?: string; policyRevision?: string; evidence: readonly SourceRef[] }
+export type WorkItem = { resource: Ref; kind: string; dueAt?: Instant; status: 'due'|'pending'|'unknown'|'quarantined' }
+export type CustodianOutcome = { custodian: string; target: Ref
+  outcome: 'completed'|'partial'|'held'|'refused'|'failed'; evidence?: SourceRef; code?: ErrorCode }
+export type ExportQuery = { scope: Owner; recordType: RecordType; filters?: Filter; format: 'json'|'csv' }
+export type ExportJob = { id: Id; outcome: 'pending'|'ready'|'partial'|'failed'|'expired'
+  asOf: Instant; recordCount: number; completeness: Page<never>['completeness']; redactions: readonly string[]
+  download?: Download }
+export type Download = { mode: 'stream'; mediaType: string; bytes: AsyncIterable<Uint8Array> }
+  | { mode: 'grant'; mediaType: string; url: string; expiresAt: Instant }
+export type ImportEntry = { source: SourceRef; campaignId: Id; candidate: CandidateFields
+  answers: Answers; noticeEvidence: SourceRef }
+export type ReportId = 'openings'|'campaigns-closing'|'pipeline'|'time-to-fill'|'time-to-hire'
+  | 'offer-acceptance'|'interview-turnaround'|'adjustment-turnaround'|'overdue-actions'|'publication'|'monitoring'
+export type ReportQuery = { from: Instant; to: Instant; zone: Zone; grouping?: 'owner'|'campaign'|'category'|'source'|'location'|'period'; filters?: Filter }
+export type Report = { id: ReportId; definition: string; period: { from: Instant; to: Instant }
+  zone: Zone; asOf: Instant; coverage: Page<never>['completeness']; missing: readonly string[]
+  rows: readonly { dimension: string; measure: string; value: number|null; unit: string; suppressed: boolean }[] }
+export type SourcePage<T> = Page<{ reference: Ref; withdrawal: boolean; projection?: T }> & { checkpoint?: string }
+export type Health = { modes: readonly { name: string; state: 'ready'|'degraded'|'unavailable'; code?: ErrorCode }[]
+  pending: number; quarantined: number; oldestPendingAt?: Instant }
+```
+
+The read projections intentionally differ from stored entities. Raw entities are never returned to public, candidate, agency, search or operational callers. Staff views are filtered before serialization, including nested fields, totals, history and document grants. An omitted field denotes non-disclosure, not an empty value; report null means unavailable or suppressed. The public form outline strips screening rules, restricted questions and internal references. Staff detail includes permitted related interviews, messages, decisions, offers, notices, requests and conflicts; each is projected according to its own permission, assignment and field rules, not merely because the staff caller can read the application. Candidate-facing offers and requests contain only the permitted release; never expose preparer, evaluator or internal reason. Anonymisation and access rules in §§2.6 and 4 apply to every projection. Ref and SourceRef are Recruitment's projections of qualified source references, not new canonical provider schemas.
+
+### 8.2 Operation signatures
+
+Every method below has signature (caller: Caller, input: Input) => Promise<Result<Output>>. The operation map is exhaustive; there is no generic operation that bypasses the named permission. The names in §3.2 have the exact input/output pairs below. For queries, context is resolved before selecting the supplied owner. CandidateTarget uses an opaque ID only; resolve its actual relationship and owner on the server. New operations take Create, existing changes take Write, including operations whose shorthand table does not repeat it. Bulk items carry individual keys and versions; replay returns the original qualified result per item.
+
+```ts
+type Op<I,O> = { input: I; output: O }
+type CandidateTarget = { id: Id }
+type CandidateWrite = CandidateTarget & Write
+type IdQuery = Target
+type Selection = { kind: 'select'; openingId: Id } | { kind: 'reserve'; rank: number }
+type InterviewSave = (New & { applicationId: Id } | Update) & InterviewFields & { state?: InterviewState; reason?: string }
+type RequisitionSave = (New | Update) & RequisitionFields
+type CampaignSave = (New | Update) & CampaignFields
+type ApplicationEntry = New & { campaignId: Id; candidate: CandidateFields; answers: Answers; noticeEvidence: SourceRef }
+type AppealInput = { kind: RequestKind; grounds: string; decisionId?: Id; right?: Right }
+type Handback = { digest: string; outcome: 'acknowledged'|'rejected'|'engagement-confirmed'; engagementRef?: SourceRef; rejectionCode?: string }
+type DocumentInput = { purpose: string; name: string; mediaType: string; size: number
+  transferRef?: SourceRef; bytes?: AsyncIterable<Uint8Array> }
+type SourceCheckpoint = Owner & { checkpoint?: string; limit?: number }
+type ProviderUpdate = { id: Id; callbackRef: SourceRef; facts: readonly ProviderFact[]; requestId: string }
+
+export interface Operations {
+  listPublicVacancies: Op<VacancyQuery,Page<PublicVacancy>>
+  getPublicVacancy: Op<{ id: Id; locale?: Locale },VacancyDetail>
+  listInternalVacancies: Op<VacancyQuery,Page<PublicVacancy>>
+  getInternalVacancy: Op<{ id: Id; locale?: Locale },VacancyDetail>
+  startApplication: Op<Create & { campaignId: Id; contact?: Contact },
+    { draftId?: Id; challengeRef?: string; receipt: Receipt }>
+  saveApplication: Op<CandidateWrite & { answers: Answers; details?: CandidateFields },
+    { draft: CandidateApplication; validation: readonly { path: string; code: ErrorCode }[]; receipt: Receipt }>
+  addDocument: Op<CandidateWrite & DocumentInput,{ receipt: Receipt; document: CandidateDocument }>
+  removeDocument: Op<CandidateWrite & { docId: Id },Receipt>
+  getDocument: Op<CandidateTarget & { docId: Id },Download>
+  submitApplication: Op<CandidateWrite & { declarations: readonly { id: Id; agreed: boolean }[]; noticeRevision: SourceRef },Receipt>
+  claimApplication: Op<CandidateWrite & { guestProofRef: SourceRef; accountProofRef: SourceRef },Receipt>
+  updateMyDetails: Op<CandidateWrite & CandidateFields,{ receipt: Receipt; verificationRequired: boolean }>
+  withdrawApplication: Op<CandidateWrite & { reason?: string; evidence?: SourceRef },Receipt>
+  listMyApplications: Op<{ cursor?: string; limit?: number },Page<CandidateApplication>>
+  getMyApplication: Op<CandidateTarget,CandidateApplication>
+  sendMessage: Op<CandidateWrite & { text: string; documentIds: readonly Id[] },Receipt>
+  chooseInterviewSlot: Op<CandidateWrite & { slotId: Id },Receipt>
+  requestOtherSlot: Op<CandidateWrite & { reason?: string },Receipt>
+  requestAdjustment: Op<CandidateWrite & { need: string },Receipt>
+  respondToOffer: Op<CandidateWrite & { action: 'accept'|'decline'; revision: number; assent: SourceRef },Receipt>
+  submitRequest: Op<CandidateWrite & AppealInput,Receipt>
+  setPoolConsent: Op<Owner & Write & { purpose: string; expiresAt?: Instant; withdraw: boolean },Receipt>
+  submitMonitoring: Op<CandidateWrite & { categories: readonly { category: string; value: string }[] },{ accepted: true }>
+  listRequisitions: Op<Query,Page<Requisition>>
+  getRequisition: Op<IdQuery,Requisition>
+  saveRequisition: Op<RequisitionSave,Receipt>
+  transitionRequisition: Op<Update & { action: 'submit'|'recall'|'approve'|'reject'|'suspend'|'resume'|'close'|'cancel'; reason?: string; evidence: readonly SourceRef[] },Receipt>
+  recordAuthorityEvidence: Op<Update & { evidence: AuthorityEvidence },Receipt>
+  releaseOpening: Op<Update & { reason: string },Receipt>
+  listCampaigns: Op<Query,Page<Campaign>>
+  getCampaign: Op<IdQuery,Campaign>
+  saveCampaign: Op<CampaignSave,Receipt>
+  validateCampaign: Op<IdQuery,{ ready: boolean; issues: readonly { path: string; code: ErrorCode }[]; references: readonly SourceRef[] }>
+  transitionCampaign: Op<Update & { action: 'approve'|'close'|'extend'|'reopen'|'cancel'; reason?: string; closesAt?: Instant },Receipt>
+  setCampaignTeam: Op<Update & { assignments: readonly Assignment[] },Receipt>
+  setAgencyAccess: Op<Update & { invitation: Invitation; revoke?: boolean },Receipt>
+  publishAdvert: Op<Update & { channel: string },Receipt>
+  withdrawAdvert: Op<Update & { channel: string },Receipt>
+  copyRecord: Op<New & { source: Target & { type: 'requisition'|'campaign' } },Receipt>
+  listTemplates: Op<Query,Page<Template>>
+  saveTemplate: Op<(New|Update) & { kind: TemplateKind; content: TemplateContent; locale: Locale },Receipt>
+  enterApplication: Op<ApplicationEntry & { source: 'staff-entered'|'pool'|'provider'; lateReason?: string },Receipt>
+  submitAgencyApplication: Op<ApplicationEntry & { representationEvidence: SourceRef },Receipt>
+  listAgencyApplications: Op<Query,Page<{ id: Id; campaignId: Id; status: ApplicationStatus; submittedAt?: Instant }>>
+  getWorkQueue: Op<Query,Page<WorkItem>>
+  listInterviews: Op<Query,Page<Interview>>
+  listAgencyCampaigns: Op<Query,Page<{ vacancy: PublicVacancy; expiresAt: Instant }>>
+  listProviders: Op<Query,Page<ProviderBinding>>
+  listApplications: Op<Query,Page<StaffApplication>>
+  getApplication: Op<IdQuery,StaffApplicationDetail>
+  getRestrictedDetail: Op<IdQuery & { purpose: string },{ adjustments: readonly { id: Id; need: string; arrangement?: string; state: string }[]; evidence: readonly SourceRef[] }>
+  changeStage: Op<Owner & { items: readonly (CandidateWrite & { stageId: Id; reason?: string })[] },Bulk<Receipt>>
+  rejectApplications: Op<Owner & { items: readonly CandidateWrite[]; reasonCode: string; reasonText: string; releaseNotice: boolean },Bulk<Receipt>>
+  reopenApplication: Op<Update & { reason: string },Receipt>
+  saveEvaluation: Op<Update & { stageId: Id; ratings: readonly Rating[]; recommendation: string; supersedesId?: Id },Receipt>
+  submitEvaluation: Op<Update & { stageId: Id; ratings: readonly Rating[]; recommendation: string; supersedesId?: Id },Receipt>
+  getEvaluations: Op<IdQuery,EvaluationView>
+  declareConflict: Op<New & { campaignId: Id; applicationId?: Id; nature: string },Receipt>
+  resolveConflict: Op<Update & { resolution: string },Receipt>
+  saveInterview: Op<InterviewSave,Receipt>
+  answerAdjustment: Op<Update & { arrangement: string; state: 'agreed'|'declined'; reason?: string },Receipt>
+  recordSelection: Op<Update & Selection & { reasonCode: string; reasonText: string; evidence: readonly SourceRef[] },Receipt>
+  releaseNotices: Op<Update & { items: readonly CandidateWrite[] },Bulk<Receipt>>
+  saveOffer: Op<CandidateWrite & { openingId: Id; terms: OfferTerms; conditions: readonly ConditionInput[]; respondBy?: Instant },Receipt>
+  transitionOffer: Op<Update & { action: 'approve'|'present'|'withdraw'|'record-offline-response'; reason?: string; response?: 'accept'|'decline'; assentEvidence?: SourceRef; revision?: number },Receipt>
+  decideCondition: Op<Update & { conditionId: Id; state: ConditionState; evidence: readonly SourceRef[]; reason?: string },Receipt>
+  listHandovers: Op<Query,Page<Handover>>
+  getHandover: Op<IdQuery,Handover>
+  recordHandoverOutcome: Op<Update & Handback,Receipt>
+  listRequests: Op<Query,Page<RecruitmentRequest>>
+  decideRequest: Op<Update & { assigneeRef?: SourceRef; state: RequestState; outcome?: string; reason: string; amendmentRef?: Ref },Receipt>
+  searchPool: Op<Query & { purpose: string },Page<PoolMember>>
+  inviteFromPool: Op<New & { purpose: string; campaignId: Id; members: readonly { candidateId: Id; consentId: Id; requestId: string }[] },Bulk<Receipt>>
+  getHistory: Op<Query & { type: RecordType; id: Id },Page<HistoryItem>>
+  getOperation: Op<{ requestId: string; owner?: Owner },Receipt | { outcome: 'unknown' }>
+  importApplications: Op<New & { schemaVersion: 1; mode: 'validate'|'commit'; entries: readonly ImportEntry[] },Bulk<Receipt>>
+  requestExport: Op<Create & ExportQuery,ExportJob>
+  getExport: Op<IdQuery,ExportJob>
+  requestMyExport: Op<CandidateWrite & { format: 'json'|'csv' },ExportJob>
+  getMyExport: Op<CandidateTarget,ExportJob>
+  getReport: Op<Owner & ReportQuery & { reportId: ReportId },Report>
+  placeHold: Op<New & { instruction: SourceRef; targets: readonly Ref[]; reason: string },Receipt>
+  releaseHold: Op<Update & { instruction: SourceRef },Receipt>
+  listDisposals: Op<Query,Page<{ target: Ref; dueAt: Instant; held: boolean; custodians: readonly string[] }>>
+  executeDisposal: Op<New & { targets: readonly Ref[]; approval: SourceRef },Bulk<CustodianOutcome>>
+  executePrivacyAction: Op<New & { caseAction: SourceRef; target: Ref; action: Right },CustodianOutcome>
+  configureProvider: Op<Update & { binding: Omit<ProviderBinding,'id'|'version'|'state'>; approval?: SourceRef },Receipt>
+  previewSync: Op<IdQuery & { facts: readonly ProviderFact[] },SyncComparison>
+  applySync: Op<Update & { facts: readonly ProviderFact[]; comparisonDigest: string; approval: SourceRef },Receipt>
+  receiveProviderUpdate: Op<ProviderUpdate,{ status: 'accepted'|'duplicate'; receipt: Receipt }>
+  getSearchSource: Op<SourceCheckpoint,SourcePage<PublicVacancy>>
+  getReportSource: Op<SourceCheckpoint,SourcePage<Report>>
+  getHealth: Op<Record<string,never>,Health>
+  reconcileWork: Op<Create & { items: readonly { resource: Ref; kind: string }[]; action: 'inspect'|'replay' },Bulk<Receipt>>
+}
+export type RecruitmentService = {
+  [K in keyof Operations]: (caller: Caller, input: Operations[K]['input']) => Promise<Result<Operations[K]['output']>>
+}
+```
+
+For creation through an existing parent, expectedVersion refers to the parent; for an existing target it refers to that target. Initial pool grant uses expectedVersion 0 (no prior grant); later writes require its current version. An approved change cannot be smuggled through a save; all transitions enforce §§2–4. Dates, stage membership, referenced choices, decimal currency, source evidence and scope are checked before admission. For a save with an incomplete draft, missing mandatory submission fields are returned as validation issues; structurally invalid or excessive data is rejected. A screening flag, poor score, unknown finding or provider suggestion is never itself a decision. A verified repeat submission returns its original active application reference; other callers get an indistinguishable safe response.
+
+### 8.3 HTTP, events and presentation
+
+Paths in §3.2 are relative to /api/recruitment/v1. The typed name determines input and output; resource IDs are path segments, GET fields are query parameters (arrays use repeated parameters; filters use a JSON-encoded filters parameter), and other fields are JSON request bodies. The HTTP adapter removes requestId and expectedVersion from the body; Idempotency-Key contains requestId and If-Match contains the quoted numeric expectedVersion. For bulk inputs per-item keys and versions stay in the body. Reject inconsistent path/body identifiers or conflicting headers. POST creation requires the key, but no If-Match unless updating a parent. Multipart upload accepts one file plus metadata; staged transfer accepts its qualified transfer reference instead. Downloads stream authorised bytes or return a purpose-scoped short-lived grant; candidates never receive a Storage object key.
+
+Where the table groups routes, expand [/{id}] into list and detail and /response into a discriminated action (slot or alternative, accept or decline). The evaluation submit path is POST /applications/{id}/evaluations/mine/submit; DELETE documents requires docId, and the provider update endpoint is POST /providers/{id}/updates. Copy, preview and validate do not imply pre-authorised publication. Validation and reads return 200, creation 201, accepted-pending 202 and errors as in §3.3. Use Result JSON for typed JSON responses, with the failure projection for errors; no data or provider exception on denial. For grants and streams use no-store, suitable content type and attachment disposition. For every personal, protected or permission-dependent response use no-store, no shared cache; public endpoints disclose no candidate existence. HTTP JSON grant, result and failure projections follow the declared shapes; streaming results are not serialised as JSON. State-changing browser calls require same-origin request-forgery protection and verified session or workload. No credential or proof in URI query strings, logs or client storage.
+
+```ts
+export type EventType = 'requisition.changed'|'opening.changed'|'capacity.releaseRequested'
+  | 'campaign.changed'|'publication.changed'|'application.submitted'|'application.changed'
+  | 'interview.changed'|'selection.recorded'|'selection.corrected'|'offer.changed'
+  | 'handover.changed'|'appeal.resolved'|'authority.changed'|'disposition.changed'
+export type RecruitmentEvent = {
+  eventId: Id; source: 'recruitment'; type: EventType; schemaVersion: 1
+  tenantId: Id; ownerGroupId: Id; resource: Ref; recordedAt: Instant; effectiveAt: Instant
+  correlation: string; state: string
+}
+export type ScreenContext = 'vacancies'|'apply'|'my-applications'|'offer-response'|'privacy'
+  | 'overview'|'requisitions'|'campaigns'|'candidates'|'application'|'evaluation'|'interviews'
+  | 'selection'|'offers'|'handover'|'rights'|'pool'|'reports'|'admin'|'agency'|'operations'
+export interface RecruitmentScreenProps { context: ScreenContext; owner?: Owner; resourceId?: Id; locale?: Locale }
+export interface RecruitmentScreenEvents {
+  navigate: { context: ScreenContext; resourceId?: Id }
+  receipt: { requestId: string; outcome: Outcome; resource?: Ref }
+}
+```
+
+RecruitmentScreen renders the selected screen/main panel in §6, with no slots that replace security gates, business decisions or data loading. No named slots are required; the host places the component within its own shell. Navigation and receipt events contain no confidential details and confer no authority. Host uses the navigation descriptors to select and mount permitted screens. Recruitment owns the forms, states, error display, accessibility, operation dispatch and help/i18n keys; it does not require the host to implement its own workflows. URL roots are defaults, mounted by explicit host registration, and direct navigation rechecks authority. The optional adapter does not expose server dependencies to the client. The service remains usable without any presentation import.
+
+## 9. Composition, provider bindings and infrastructure
+
+### 9.1 Composition entry point
+
+The single host composition operation binds one installation, its scoped provider handles, the owner database and selected presentation/HTTP modes. Registration is declarative; permission definitions, route descriptors, event schemas, audit and diagnostic definitions, work handlers, settings declarations, search/report sources, privacy custodian, help and messages are contributed by Recruitment. The host registers them, supplies trusted identities, environment resources and genuinely host-owned user interface placement; it does not implement Recruitment validation, policy interpretation or business transitions. Apply the 50-line capability-specific integration ceiling, counting actual required wiring.
+
+The local resource port is a pg-compatible PostgreSQL 18 pool. The structural minimum is as follows; no ORM or connection-string schema is a public requirement.
+
+```ts
+export interface QueryResult<Row> { rows: Row[]; rowCount: number|null }
+export interface PgConnection {
+  query<Row extends Record<string,unknown>>(sql: string, values?: readonly unknown[]): Promise<QueryResult<Row>>
+  release(): void
+}
+export interface RecruitmentDatabase { connect(): Promise<PgConnection> }
+export type BoundContext = {
+  installationId: Id; tenantId?: Id; ownerGroupId?: Id; subjectId: Id|null
+  guestId?: Id; workloadId?: Id; assurance: string; correlation: string
+}
+export type Qualification<T> =
+  | { status: 'confirmed'; value: T; source: SourceRef; validUntil?: Instant }
+  | { status: 'denied'|'unavailable'|'unknown'|'stale'|'conflicting'; code: string }
+export type Binding<I,O> = (context: BoundContext,input: I) => Promise<Qualification<O>>
+export type TargetFact = { target: Ref; scope: Scope; purpose: string; at: Instant; digest?: string }
+export type AuthorityQuery = TargetFact & { operation: keyof Operations; evidence: readonly SourceRef[] }
+export type DecisionFacts = { allowed: boolean; reason: string; mandatoryEvidence: readonly EvidenceKind[]
+  procedureRequired: boolean; policyRevision: string; disclosureAllowed: boolean }
+export type Settings = {
+  requiredEvidence: readonly EvidenceKind[]; independentApproval: boolean; publicIntakeEnabled: boolean
+  defaultOpenDays: number; offerResponseDays: number; panelMinimum: number
+  documents: { count: number; fileMiB: number; totalMiB: number }
+  retention: { draftDays: number; unsuccessfulMonths: number; hiredMonths: number; poolMonths: number
+    monitoringMonths: number; deidentifiedYears: number; receiptDays: number; outboxDays: number }
+  disposalMode: 'review'|'automatic'; talentPoolEnabled: boolean; monitoringEnabled: boolean
+  monitoringMinimumCohort: number; assistiveEnabled: boolean
+  channels: readonly SourceRef[]; providerBindings: readonly SourceRef[]; defaultLocale: Locale
+}
+export type GuestEligibility = {
+  eligibilityRef: string; revision: string; sourceSequence: number; installationId: Id
+  tenantId: Id; ownerGroupId: Id; purpose: string; resourceRef: string
+  permittedOperations: readonly string[]; expiresAt: Instant
+}
+export type EvidenceIntent = { definition: string; action: string; scope: Scope; target: Ref
+  actor: SourceRef; outcome: string; reasonCode?: string; policyRevision?: string
+  sources: readonly SourceRef[]; at: Instant; correlation: string }
+export type Diagnostic = { code: string; operation: string; correlation: string; durationMs: number
+  dependencyClass?: string; outcome: string }
+export type SourceChange = { source: SourceRef; target: Ref; kind: 'position'|'qualification'|'verification'
+  |'mandate'|'capacity'|'standing'|'delivery'; evidence: readonly SourceRef[] }
+export type RelayClaim = { event: RecruitmentEvent; claimRef: string; payloadDigest: string; expiresAt: Instant }
+export type SourceCheckpointPort = { checkpoint(claim: RelayClaim, custody: SourceRef): Promise<Qualification<{ checkpointed: boolean }>> }
+export type WorkKind = 'relay'|'reminders'|'publication'|'provider-reconcile'|'retention'
+export type WorkResult = { completed: number; remaining: number; quarantined: number; outcome: 'complete'|'partial'|'unknown' }
+```
+
+The following is the Recruitment-owned port boundary, not a declaration of methods exported by another package. Each binding must be implemented by Recruitment's adapter over the relevant *published* provider operation, with provider-defined scope and service identity; the host supplies the qualified public handle, not a business adapter. Where a provider facet is incomplete, this fixes the observable requirement for Recruitment substitutes only. Do not provide an operational binding by pretending the provider exports these names.
+
+```ts
+export interface RecruitmentPorts {
+  resolveCaller: (request: unknown) => Promise<Qualification<BoundContext>>
+  decide: Binding<AuthorityQuery,{ allowed: boolean; reason: string }>
+  standing: Binding<{ principal: SourceRef; scope: Scope },{ active: boolean; restrictions: readonly string[] }>
+  assurance: Binding<{ resource: Ref; fresh: boolean; phishingResistant: boolean },{ satisfied: boolean }>
+  clock: { now(): Qualification<Instant>; validateInstant(value: string): Qualification<Instant>
+    validateZone(value: string): Qualification<Zone> }
+  settings: Binding<{ scope: Scope },{ values: Settings; revision: string }>
+  legal: Binding<AuthorityQuery,DecisionFacts>
+  privacy: Binding<AuthorityQuery,{ disclosureAllowed: boolean; retained: boolean; held: boolean; limits: readonly string[] }>
+  digest: Binding<{ canonicalBytes: Uint8Array; purpose: string },{ digest: string }>
+  generateUuid: typeof import('@nuxt-layers/uuid-generator').generateUuid
+  normaliseError: typeof import('@nuxt-layers/error-normalisation').normaliseError
+  audit: Binding<EvidenceIntent,{ custodyRef: SourceRef }>
+  logging: Binding<Diagnostic,{ received: boolean }>
+  guest?: {
+    issue: Binding<{ eligibility: GuestEligibility; deliveryTarget: Contact },{ challengeRef: string }>
+    revoke: Binding<{ eligibilityRef: string; sourceSequence: number; reason: string },{ acknowledged: boolean }>
+    link: Binding<{ guestRef: SourceRef; principalRef: SourceRef; sourceApprovalRef: SourceRef },{ linked: boolean }>
+  }
+  directory?: Binding<{ scope: Scope; references: readonly SourceRef[] },readonly SourceRef[]>
+  storage?: {
+    stage: Binding<TargetFact & DocumentInput,{ objectRef: SourceRef; digest: string }>
+    deliver: Binding<TargetFact & { objectRef: SourceRef },Download>
+    remove: Binding<TargetFact & { objectRef: SourceRef },CustodianOutcome>
+  }
+  contentSecurity?: Binding<TargetFact & { objectRef: SourceRef; digest: string },
+    { assessment: SourceRef; status: AssessmentStatus }>
+  notifications?: Binding<TargetFact & { noticeKind: string; revision: string; recipient: SourceRef; locale: Locale; requestId: string },{ receipt: SourceRef; delivery: string }>
+  mailer?: Binding<TargetFact & { noticeKind: string; revision: string; recipient: Contact; locale: Locale; requestId: string },{ receipt: SourceRef; delivery: string }>
+  policy?: Binding<AuthorityQuery,DecisionFacts>
+  workflow?: Binding<AuthorityQuery & { procedureRef: SourceRef },{ satisfied: boolean; evidence: SourceRef }>
+  job?: Binding<{ scope: Scope; position: SourceRef },{ title: string; criteria: readonly Criterion[]; current: SourceRef }>
+  party?: Binding<{ scope: Scope; party: SourceRef },{ name: string; current: SourceRef }>
+  accounting?: Binding<AuthorityQuery & { mandate: SourceRef },{ amount?: Money; quantity?: number; validUntil?: Instant }>
+  qualification?: Binding<TargetFact & { award: SourceRef },{ finding: SourceRef; valid: boolean }>
+  verification?: Binding<TargetFact & { finding: SourceRef },{ finding: SourceRef; valid: boolean }>
+  assessment?: Binding<TargetFact & { result: SourceRef },{ finding: SourceRef; valid: boolean }>
+  profile?: Binding<TargetFact & { principal: SourceRef },Partial<CandidateFields>>
+  publisher?: Binding<TargetFact & { publication: SourceRef },{ publication: SourceRef; available: boolean }>
+  integrations?: Binding<TargetFact & { connection: SourceRef; action: string; requestId: string; changes: readonly ProviderFact[] },{ receipt: SourceRef; status: PublicationState; changes: readonly ProviderFact[] }>
+  messageQueue?: { handoff: Binding<{ claim: RelayClaim; source: SourceCheckpointPort },{ custody: SourceRef; checkpointed: boolean }>
+    reconcile: Binding<{ claim: RelayClaim },{ custody: SourceRef; checkpointed: boolean }> }
+  caching?: {
+    lookup: Binding<{ key: string },PublicVacancy>
+    store: Binding<{ key: string; value: PublicVacancy; ttlSeconds: number },{ stored: boolean }>
+    invalidate: Binding<{ key: string },{ acknowledged: boolean }>
+  }
+  localisation?: Binding<TargetFact & { sourceLocale: Locale; targetLocale: Locale; content: AdvertContent },{ translation: SourceRef }>
+}
+export interface RecruitmentComposition {
+  installationId: Id; database: RecruitmentDatabase; ports: RecruitmentPorts
+  http?: boolean; presentation?: boolean
+}
+export interface RecruitmentRuntime {
+  service: RecruitmentService
+  readiness(): Promise<Health>
+  shutdown(): Promise<void>
+  relay(caller: Caller): Promise<Result<WorkResult>>
+  tasks: readonly { name: string; every: string; run(caller: Caller): Promise<Result<WorkResult>> }[]
+  receiveSourceChange(caller: Caller, change: SourceChange): Promise<Result<Receipt>>
+}
+export function composeRecruitment(input: RecruitmentComposition): Promise<Result<RecruitmentRuntime>>
+```
+
+For commitments, construct UTF-8 RFC 8785 canonical JSON bytes of {schemaVersion:1, purpose, installationId, tenantId, ownerGroupId, resource, operation, revision, content}; content is the complete immutable normalised proposal or handover payload, with optional fields omitted. For idempotency use the normalised command input and expected version, excluding transport credentials and correlation. Use Cryptographic sha256-v1, canonical 64 lower-case hexadecimal output, never treat a digest as authentication or permission. Compare source-supplied expected evidence against independently constructed canonical content. The error normalisation and UUID library types above refer to the owners' public root exports; there is no reverse dependency. All other local shapes are projections, not a competing canonical definition. Provider-neutral invocation preserves each source's actual reference, qualification, validity and security outcome. A denied, stale, missing, contradictory or incomplete source response never becomes a confirmed fact. Validate the provider's returned shape, source, operation binding, actual scope, expiry and revision before committing. Unknown remote side effects stay uncertain and are reconciled using stable operation keys rather than repeating blindly. The 3-second dependency bound and 10-second request bound apply; timeout before a known commit is unavailable, unknown commit is uncertain. A caller disconnect after admission does not reverse a committed operation.
+
+Tasks have stable names recruitment.relay, recruitment.reminders, recruitment.publication, recruitment.provider-reconcile and recruitment.retention, version 1; nominal intervals 30 seconds for relay, 60 seconds for publication and reconciliation, 15 minutes for reminders and one day for retention. These are dispatch preferences, not truth or deadlines. Scheduler consumes the contributed tasks through its own schedule registration and occurrence interface; if absent, an authorised work control invokes the same bounded handlers. Concurrent batches never execute the same resource twice. Each invocation checks current trusted workload identity and does at most 100 due items; no unbounded retries or scheduler-provider imports. Shutdown drains or records uncertain work; the host owns the pool and scheduler lifetime. Theme, UI and Help consume source contributions at presentation composition, not core service ports.
+
+### 9.2 Guest source obligations
+
+Apply ADR-0023. Recruitment owns its eligibility and sequence, issues Authentication guest challenges only for the exact owner, resource, purpose, allowed candidate operations and bounded expiry, and supplies the contact delivery target to Authentication through its existing trusted workload operation. Authentication stores eligibility and never calls Recruitment to determine it. The candidate redeems through Authentication; no account, general session or IAM membership is created. Recruitment rechecks current eligibility and candidate relationship for every protected action, even before a pending revocation is acknowledged. A withdrawal of access commits a revocation intent with the change, sequence monotonic, then retries until acknowledged. Replayed older eligibility cannot revive the grant. Claiming an application uses fresh proof of both the guest and the signed-in account and Recruitment's recorded source approval. Never return the raw challenge token or use email matching as authority. Guest intake is disabled when the complete guest mode cannot be bound. This is an application of the source-eligibility rule, not a new provider interface.
+
+### 9.3 Database and recovery
+
+The host allocates the recruitment owner under the approved PostgreSQL profile, separate runtime and migration identities, scoped connection and protected backup. The public database resource is declared in infrastructure-requirements.json. Recruitment owns its migrations, tenant/owner scoping, transaction boundaries, invariant checks, append-only receipts, evidence intents and outbox; it may not use another owner's schema, database role or private storage. No infrastructure provisioning, extensions, Temporal, Valkey, SMTP or object-store SDK is required directly. Selected attachment, mail, queue, cache and scheduled modes obtain those resources through their owning artefacts, which separately declare infrastructure requirements. No provider secrets, endpoints or infrastructure backup mechanisms are committed here.
+
+At start, validate all required bindings and the current provider contract versions; reject incompatible schema or mixed-version writers. No write admitted until receipt/outbox recovery, required key and time qualification, and effective settings are available. Clock must provide qualified time from the infrastructure-assured installation; no fallback to local unqualified time. Required encryption uses approved host-managed key custody and the governed cryptographic profile, with binding to installation, scope, record, revision and purpose; exact encryption dependency reconciliation is recorded in §10.3. Required ports cannot be replaced with synthetic providers outside controlled independent verification. A failed mandatory port gates affected operations as defined in §5; logging delivery remains diagnostic degradation, not business denial. Data isolation is enforced in both application and database, with separate roles, scoped transactions, encryption and protected backup. Recovery targets in §2.11 require provider evidence in the selected environment; a declared connection is not operational acceptance. Recruitment supplies no independent deployment or backup credentials.
+
+### 9.4 Compatibility and substitute conformance
+
+Version 1 defines the named export paths, methods, input and result types, errors, permissions, state semantics, event IDs and schemas, settings and contributed resources. New optional fields/operations may be added after compatibility review; do not remove or narrow inputs, rename, reinterpret state, weaken guarantees or change committed event identity. A breaking change requires a distinct compatibility version, migration and stated affected consumers. Existing target UUID binding below is retained unchanged in meaning. No package code or prior released recruitment surface exists to migrate.
+
+Contract doubles implement RecruitmentService and applicable lifecycle/registration behaviour, with the same opaque scoped references, failure discriminants, permission and isolation checks, fixed qualified time, version checks, transitions, receipts, idempotency, pagination, redactions, notice and handover pending/unknown states and outbox behaviour. Fake credentials or in-memory state are permitted only in isolated synthetic verification, never in production or independent real-provider acceptance. A substitute may omit disabled optional features only if it reproduces their absence modes; it must not widen rights or bypass legal, audit, content-security or guest gates. Test controlled dependency refusal, unavailability, duplicate callbacks, retry exhaustion and uncertain outcomes in addition to the successful native journey. The acceptance table in §7 is normative; demonstrate both typed and HTTP parity, public package exports, runtime schemas, packaging, compatibility with real required providers, performance and security before claiming G2–G4. No test or build has been run for this documentation candidate.
+
+## 10. Provider compatibility and reconciliation
+
+The named discovery interfaces and purposes are in §5 and capability.json. The table below records the target compatibility identifier where published, the relevant public entry behaviour, and the exact Recruitment responsibility. Provider definitions are authoritative for their own types; the local §9 projections are not new supplier APIs. All contract versions here are interface identifiers, not release pins. See Resources for each reviewed owner contract. A target contract or discovery declaration is not an installed provider. Operational compatibility requires accepted versions, actual scoped bindings and independent conformance; do not fall back to a legacy surface.
+
+| Provider | Compatibility / published operation | Recruitment exchange and outstanding boundary |
+|---|---|---|
+| IAM Integration | 1 target scoped caller/access facet, legacy suite remains | resolveCaller and decide against precise installation, tenant/group, operation and opaque resource; verify workload, guest and person separately, deny unknown. Reconcile Recruitment-specific source registrations and full suite binding; legacy one-call integration is not target acceptance. |
+| Identity | 2 target; current discovery declaration still 1 | standing-query and directory query; getIdentityDirectoryQuery, current standing and explicit restrictions. Directory result only selects allowed team references; no membership-as-permission, never cache permission. Reconcile standing/query projection for Recruitment against v2, not the v1 manifest. |
+| Authentication | 2 target; current manifest 1 | authentication-assertion, reauthentication, issueGuestChallenge, redeemGuestChallenge, revokeGuestGrant, linkGuestAccount (§9.2). Verify assurance at use, no source callback dependency. Reconcile exact source eligibility and contact-target admission; v1 cannot be treated as v2. |
+| Clock | 1 target; createClock/createRequiredClock public operations | Current qualified instant, temporal validation and zone interpretation; owner compares boundaries and stores UTC. No local fallback for time-dependent action. |
+| Configuration | 2 target; resolveQualifiedScopeSnapshot and setting/change declarations | Register exact recruitment.* definitions, require atomic effective revision for all applicable keys; settings changes are Configuration-owned; no default on failed mandatory lookup. Reconcile cross-field validator and scoped service registration. |
+| Legal Compliance | 1 target; getQualifiedConstraints, hold lifecycle | Exact activity, jurisdiction, purpose, revision, effective time, scope, constraint and hold evidence; unknown mandatory law blocks affected action. Recruitment enforces decision and reports disposition receipts, not legal interpretation. |
+| Privacy | 1 target; disclosure-constraint and resolveRetention | Exact purpose, subject/category, source, target revision, entitlement and action; apply qualified disclosure, retention and hold outcome, return per-custodian evidence. Reconcile Recruitment's registered categories and custodian action types. |
+| Error Normalisation | 1 target; normaliseError, sanitiseError, catalogue schema 1 | Register §3.3 owner codes and message keys, supply only safe source facts; unknown failure qualified, no raw provider details. |
+| Cryptographic | 1 target; generateDigest/verifyDigest | Bind approved canonical content profile to immutable approval, offer, handover and command digest; owner owns purpose and replay. Reconcile exact canonical digest profile with evidence and handover consumers; no local hash substitute. |
+| UUID Generator | 1 target; generateUuid | Existing dependency facet preserved below. |
+| Audit | 1 target; registered createAuditIntake/submit | Send accountable definition, verified actor, scope, opaque target and outcome; durable custody before protected disclosure/disposal. Outbox retains intent on other failures. |
+| Logging | 1 target producer facet; submit, submitDurable, getReceipt | Definitions and redacted diagnostics in §3.4; no business rollback on logging failure, no candidate data. |
+| Storage | 2 target; storageFor('recruitment') and staged transfer, delivery, deletion | Storage owns bytes and qualified operation receipts; Recruitment owns document/eligibility and admission. Require exact owner, digest, media type, bytes and assessment, no object keys to client. |
+| Content Security | 1 target; requestAssessment, getEligibility | Assessment tied to immutable object revision and current policy; grant access only on qualified passing assessment, never pending/unknown. |
+| Notifications | 1 target; submitNotice, delivery status | Registered notice definition/revision, purpose, exact recipient and idempotent intent; custody is not delivery or assent. |
+| Mailer | 2 target; submitMail, getDispatch | Guest/manual external delivery through qualified mail dispatch, permitted target and content only; unknown stays pending; no inbox ownership. |
+| Policy | 1 target; evaluatePolicy, qualifyEvaluation | Register owner operation definition and exact typed facts, digest, scope and effective revision; enforce qualified result without reproducing policy engine. |
+| Workflow | 1 target; getOutcome/getTransportOutcome, procedure-requirement-evidence | Bind exact request, revision, digest, scope, policy and participants, independent approval and expiry; source supplies current required procedure evidence, never treats transport success as approval. |
+| Job | Unpublished position-query/position-revision; conceptual design only, UUID facet unrelated | Pinned position revision, essential/desirable alternatives, current standing; no change to Job. Hold linked actions if source unavailable; reconcile provider signatures before enabling. |
+| Party | 1 bounded Subscription-facing party-reference facet; Recruitment binding unresolved | Exact linked employer and scoped current Party reference; owner-group alternative remains. Reconcile disclosure and scope rather than infer Subscription-specific rights. |
+| Accounting | 1 target budgets-and-allocations declaration | Read current qualified mandate, amount/quantity, scope, revision and expiry; Recruitment owns authorisation to recruit but no budget mutation or reservation; reconcile exact read projection before funded approval. |
+| Qualification | Unpublished award-history; Credentials-facing award-decision facet is not this query | Read selected award, scope, evidence revision, currency and revocation; no credentials or assessment ownership; unresolved provider signature. |
+| Verification | Published qualified-finding facets for other sources only; verification-status unpublished for Recruitment | Read issuer/scope/freshness/status with permitted disclosure; flag revoked/disputed evidence; reconcile exact finding and status projection. |
+| Assessment | 1 target assessment-results; getResult and published results projection | Read final qualified result, method validation and limitations, source identity/scope/revision; never transform assessment into award or automatic decision. |
+| Profile | 3 target; current declaration 2, profile-query discovery not published as such | Qualified permitted personal facts for confirming prefill only; candidate confirms, no profile mutation. Reconcile exact field allowlist, purpose and v3 query binding; no scraping private profile. |
+| Publisher | 2 target publication-query and getPublishedDocument | Only current permitted published document revision supplying offer document; no power to publish or author document. Terms remain native; reconcile private offer-document visibility before use. |
+| Integrations | 1 target; submitProviderOperation, getAttempt/getReceipt, reconcileAttempt and callbacks | Stable scoped connection and provider operation revision, technical receipts; Recruitment owns fact authority, normalises callback and detects conflicts. |
+| Message Queue | 1 target; handoff/reconcileCustody | Owner commits event first, exposes scoped immutable claim and checkpoint contract; distinguish custody from transport delivery, retain on failure; reconcile source claim registration, never send a mutable row or let queue own event. |
+| Scheduler | 1 target; registerSchedule, occurrence-dispatch | Register owner tasks, bounded occurrence with source identity and stable key; deadline truth independent; no Temporal integration in Recruitment. |
+| Caching | 1 target; cacheFor, lookup/store/invalidate | Public advert revision/locale only, max 60 seconds, recheck open period, no personal data or permission decision cache. Failure uses direct read. |
+| Theme Manager | 1 SemanticPresentationTheme effectiveTheme from useThemeRuntime | Optional standard presentation consumes tokens; no host overrides or independent palette. |
+| UI | 1 target component-library | Optional accessible presentation primitives; service unaffected. |
+| Help | 1 target contextual-help, resolveContext | Source-owned versioned help contributions, contextual filtered access, core instructions always visible. |
+| Localisation | 1 target translation-request, requestTranslation | Source revision and language, approved content only; returned translation candidate requires human approval; never sends candidate answers or restricted data. |
+
+The required and optional rows describe the interaction in provider/consumer terms, not unverified provider API additions. In §9.1 the local bindings for storage, content security, notifications, integrations, message queue, scheduler and configuration will require owner-approved projections of the named provider operations (including source intent/claim and custody semantics). Until then the relevant production mode is unavailable. For Message Queue specifically, the immutable event in the local claim projection is held by Recruitment; implement the provider's published handoff(context, claim, source) and reconcileCustody, with a source claim port, exact immutable event identity and qualified checkpoint. Do not implement a conflicting broker API. Source adapters are part of the Recruitment implementation, not host business logic.
+
+### 10.1 Existing UUID facet (preserved)
 
 Provider: `UUIDGenerator` contract version 1 (`1.0.0-target`), root package `@nuxt-layers/uuid-generator`; consult its root `CONTRACT.md`. This is a required dependency for owned opaque identifiers. The published target is sufficient for implementation and isolated contract substitutes, not proof of installed or operational compatibility.
 
 Use the synchronous `generate-uuid` operation, `generateUuid(version)` with the owner's selected supported version (4 or 7); where no limiting version is specified, the provider default is 7. Accept only `result.ok === true` with the selected or default supported version, RFC variant 2, canonical lowercase `result.value.text` and matching 16-octet bytes; project the text to any existing owner-local ID-only binding. Do not change existing owner-local signatures or pass business context into the UUID library. No new host business service or provider API is implied.
 
 Refuse the affected new allocation or admission using the owner's existing failure result; do not fabricate an identifier or silently fall back. Map `ok: false` or invalid provider output safely at the owner boundary without disclosing raw identifiers or provider exceptions. The record owner enforces scope and atomic uniqueness; retry a confirmed collision only within its bounded policy, never overwrite, and preserve an already allocated identifier on command replay or import. UUID validity does not grant access, prove existence, or establish trusted time. Test-only substitutes reproduce both successful and failed typed results; operational use requires independently accepted compatible revisions.
+
+### 10.2 Inbound consumers and graph
+
+Employment consumes employment-handover through listHandovers/getHandover and recordHandoverOutcome. Recruitment has no Employment runtime dependency: Employment alone owns establishment, engagement, reservation and occupancy. Capacity evidence is accepted as a source-owned qualified reference or policy-permitted attestation, with release intent and actual release confirmation tracked separately. Employment's root contract currently publishes only its UUID facet; reconcile digest, exact handover field disclosure and outcome types before real bilateral integration. Do not add an Employment port to Recruitment.
+
+Search, Reporting, SEO and Observability consume minimised source projections or diagnostics; they never become a source of Recruitment truth. Search consumes scoped vacancy projection and withdrawal/checkpoint; Reporting consumes qualified measures and source snapshots; SEO derives metadata from current public adverts; Observability receives redacted readiness and diagnostics. Their published target contracts and conceptual records establish their ownership boundaries, but exact source registrations/checkpoint and qualification mappings remain to be agreed in their source integrations. No reverse dependency or direct access to private tables. Hosts consume the typed/HTTP surface and optional screens; Audit and Privacy receive only the scoped evidence or custodian responses described above.
+
+The current architecture index has no cycle consisting exclusively of required dependencies reaching Recruitment. Including optional edges reveals a cycle: recruitment → accounting → subscription → checkout → logistics → employment → recruitment. ADR-0023 explicitly leaves the wider optional graph unresolved; FAC-10 currently counts optional edges. This is an architecture-level reconciliation item, not permission to ignore cycles or add a workaround. Do not select an operating composition with cyclic dependencies; independently implement the native core while the owner resolves the architecture rule and graph.
+
+### 10.3 Design clarifications requiring confirmation
+
+- The design requires monitoring cohorts of at least 10 (§2.8) but gives a configurable range of 5–100 (§5). Pending an authoritative clarification, never disclose a cohort below 10: enforce the stricter disclosure floor, with complementary suppression. Selection of a lower setting cannot reduce the floor.
+- Recruitment's record requires Rich Text safe-profile rendering of adverts, but the conceptual dependency declaration does not name Rich Text. The source must clarify whether this is a direct library dependency, a public UI safe-rendering contract or a prescribed data profile. No additional discovery dependency is invented here; do not render arbitrary HTML. This affects rich advert implementation only.
+- Restricted data requires field encryption under host-managed keys (§4), while the descriptor names Cryptographic content-digests only. The approved encryption profile and host key binding must be reconciled at architectural level; do not expose restricted fields, substitute application-local secrets or claim the restricted mode ready before that binding is approved.
+- The approved record defines the model, operations and behaviour but does not freeze every wire detail. The proposed closed TypeScript shapes, export paths, operation discriminants, guest source contribution, work dispatch intervals and HTTP conventions in §§8–9 are Recruitment-owned contract refinements for owner review, not changes to other artefacts. Source-owned mappings in the provider table require reconciliation where a contract is absent, scoped to another consumer or not yet accepted.
+- The conceptual settings default publicIntakeEnabled=false and require guest authentication for that mode; the approved absence mode permits signed-in/staff entry. Treat guest public intake as disabled until its full requirements are qualified, without silently disabling the separately supported eligible signed-in/internal and staff journeys.
+
+No change to architecture, infrastructure, shared resources or another artefact's contract is included in this repository-only proposal. Record each cross-owner decision at its authoritative source before asserting full integrated compatibility. Native implementation and isolated substitutes can begin against the proposed Recruitment contract, subject to its review; production use of unresolved modes cannot be accepted on documentation alone.

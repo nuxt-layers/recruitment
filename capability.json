@@ -1,0 +1,398 @@
+{
+  "schemaVersion": "1",
+  "name": "@nuxt-layers/recruitment",
+  "version": "0.0.0",
+  "classification": "domain",
+  "status": "target-contract",
+  "provides": [
+    {
+      "capability": "Recruitment",
+      "contractVersion": "1",
+      "interfaces": [
+        "vacancy-lifecycle",
+        "candidate-application",
+        "selection-decision",
+        "conditional-offer",
+        "employment-handover",
+        "recruitment-query",
+        "recruitment-public-vacancies",
+        "recruitment-events",
+        "recruitment-http",
+        "recruitment-errors",
+        "recruitment-portability",
+        "recruitment-search-source",
+        "recruitment-report-source",
+        "recruitment-privacy-custodian",
+        "recruitment-settings",
+        "recruitment-work",
+        "recruitment-diagnostics",
+        "recruitment-presentation",
+        "help-resources",
+        "internationalisation-resources"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "capability": "IAMIntegration",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "caller-resolution",
+        "access-decision-port"
+      ],
+      "purpose": "Trusted caller, scope and current decision"
+    },
+    {
+      "capability": "Identity",
+      "contractVersion": "2",
+      "optional": false,
+      "interfaces": [
+        "standing-query"
+      ],
+      "purpose": "Current principal standing"
+    },
+    {
+      "capability": "Identity",
+      "contractVersion": "2",
+      "optional": true,
+      "interfaces": [
+        "directory-query"
+      ],
+      "purpose": "Selecting hiring team members"
+    },
+    {
+      "capability": "Authentication",
+      "contractVersion": "2",
+      "optional": false,
+      "interfaces": [
+        "authentication-assertion",
+        "reauthentication"
+      ],
+      "purpose": "Sign-in assurance"
+    },
+    {
+      "capability": "Authentication",
+      "contractVersion": "2",
+      "optional": true,
+      "interfaces": [
+        "guest-authentication"
+      ],
+      "purpose": "Accountless candidate access"
+    },
+    {
+      "capability": "Clock",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "current-time",
+        "temporal-validation",
+        "time-zone-interpretation"
+      ],
+      "purpose": "Authoritative time, deadlines and zones"
+    },
+    {
+      "capability": "Configuration",
+      "contractVersion": "2",
+      "optional": false,
+      "interfaces": [
+        "effective-settings",
+        "setting-declaration",
+        "setting-change"
+      ],
+      "purpose": "Scoped settings and authorised change"
+    },
+    {
+      "capability": "LegalCompliance",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "qualified-constraint",
+        "hold-instruction"
+      ],
+      "purpose": "Applicable legal constraints and holds"
+    },
+    {
+      "capability": "Privacy",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "disclosure-constraint",
+        "retention-coordination"
+      ],
+      "purpose": "Lawful disclosure, rights and retention"
+    },
+    {
+      "capability": "ErrorNormalisation",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "normalise-error"
+      ],
+      "purpose": "Safe error projection"
+    },
+    {
+      "capability": "Cryptographic",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "content-digests"
+      ],
+      "purpose": "Approval, offer, handover and idempotency digests"
+    },
+    {
+      "capability": "UUIDGenerator",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "generate-uuid"
+      ],
+      "purpose": "Owned opaque identifiers"
+    },
+    {
+      "capability": "Audit",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "evidence-intake"
+      ],
+      "purpose": "Accountable evidence"
+    },
+    {
+      "capability": "Logging",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "diagnostic-intake"
+      ],
+      "purpose": "Structured diagnostics"
+    },
+    {
+      "capability": "StorageService",
+      "contractVersion": "2",
+      "optional": true,
+      "interfaces": [
+        "staged-transfer",
+        "file-delivery",
+        "file-deletion"
+      ],
+      "purpose": "Candidate attachments"
+    },
+    {
+      "capability": "ContentSecurity",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "assessment-request",
+        "eligibility"
+      ],
+      "purpose": "Attachment assessment"
+    },
+    {
+      "capability": "Notifications",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "notice-intake"
+      ],
+      "purpose": "External notices"
+    },
+    {
+      "capability": "Mailer",
+      "contractVersion": "2",
+      "optional": true,
+      "interfaces": [
+        "mail-dispatch"
+      ],
+      "purpose": "Notices to recipients without a supported account"
+    },
+    {
+      "capability": "Policy",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "policy-evaluation"
+      ],
+      "purpose": "Configured governed decisions"
+    },
+    {
+      "capability": "Workflow",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "approval-outcome",
+        "procedure-requirement-evidence"
+      ],
+      "purpose": "Configured approval procedures"
+    },
+    {
+      "capability": "Job",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "position-query",
+        "position-revision"
+      ],
+      "purpose": "Linked positions"
+    },
+    {
+      "capability": "Party",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "party-reference"
+      ],
+      "purpose": "Linked employer reference"
+    },
+    {
+      "capability": "Accounting",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "budgets-and-allocations"
+      ],
+      "purpose": "Funded requisition approval"
+    },
+    {
+      "capability": "Qualification",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "award-history"
+      ],
+      "purpose": "Selected award evidence"
+    },
+    {
+      "capability": "Verification",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "qualified-finding",
+        "verification-status"
+      ],
+      "purpose": "Selected verification evidence"
+    },
+    {
+      "capability": "AssessmentService",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "assessment-results"
+      ],
+      "purpose": "Selected assessment results"
+    },
+    {
+      "capability": "Profile",
+      "contractVersion": null,
+      "contractStatus": "unpublished",
+      "optional": true,
+      "interfaces": [
+        "profile-query"
+      ],
+      "purpose": "Prefill for account holders"
+    },
+    {
+      "capability": "PublisherService",
+      "contractVersion": "2",
+      "optional": true,
+      "interfaces": [
+        "publication-query"
+      ],
+      "purpose": "Offer documents"
+    },
+    {
+      "capability": "IntegrationsService",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "provider-operation",
+        "synchronisation",
+        "callback-intake"
+      ],
+      "purpose": "External channels, ATS or suggestions"
+    },
+    {
+      "capability": "MessageQueue",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "message-handoff"
+      ],
+      "purpose": "Event distribution"
+    },
+    {
+      "capability": "Scheduler",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "schedule-registration",
+        "occurrence-dispatch"
+      ],
+      "purpose": "Unattended tasks"
+    },
+    {
+      "capability": "Caching",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "cache-read",
+        "cache-write",
+        "cache-invalidation"
+      ],
+      "purpose": "Optional public advert caching"
+    },
+    {
+      "capability": "SemanticPresentationTheme",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "effective-theme"
+      ],
+      "purpose": "Standard presentation"
+    },
+    {
+      "capability": "UI",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "component-library"
+      ],
+      "purpose": "Standard presentation"
+    },
+    {
+      "capability": "Help",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "contextual-help"
+      ],
+      "purpose": "Contextual help resolution"
+    },
+    {
+      "capability": "Localisation",
+      "contractVersion": "1",
+      "optional": true,
+      "interfaces": [
+        "translation-request"
+      ],
+      "purpose": "Assisted content translation"
+    }
+  ],
+  "publicExports": [
+    ".",
+    "./contracts",
+    "./nuxt",
+    "./presentation",
+    "./capability"
+  ],
+  "ports": [
+    {
+      "port": "database",
+      "optional": false,
+      "purpose": "Host-supplied scoped PostgreSQL application database (RecruitmentDatabase)"
+    }
+  ]
+}
