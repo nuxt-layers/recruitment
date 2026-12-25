@@ -72,7 +72,7 @@ Normative. Links follow the latest accepted revision on each default branch; no 
 
 ## Provider and consumer public contracts
 
-Normative for the supplier's published surface; target or bounded facets do not establish operational support. Section 10 of CONTRACT.md records the specific binding gaps. Where the needed facet is not published, the provider's approved conceptual record supplies the intended interaction, not an invented API. Reviewed on 25 December 2026.
+Normative for the supplier's published surface; target or bounded facets do not establish operational support. Section 10 of CONTRACT.md records the reconciled target provider bindings. Bounded facets are authoritative for their own scope; full provider implementation and version acceptance remain separate. Reviewed on 25 December 2026.
 
 | Entry | Public contract | Conceptual design |
 |---|---|---|
@@ -106,6 +106,7 @@ Normative for the supplier's published surface; target or bounded facets do not 
 | publisher | [CONTRACT.md](https://github.com/nuxt-layers/publisher/blob/master/CONTRACT.md) | [Design record](https://github.com/nuxt-layers/architecture/blob/master/docs/capabilities/publisher/capability-record.md) |
 | qualification | [CONTRACT.md](https://github.com/nuxt-layers/qualification/blob/master/CONTRACT.md) | [Design record](https://github.com/nuxt-layers/architecture/blob/master/docs/capabilities/qualification/capability-record.md) |
 | reporting | [CONTRACT.md](https://github.com/nuxt-layers/reporting/blob/master/CONTRACT.md) | [Design record](https://github.com/nuxt-layers/architecture/blob/master/docs/capabilities/reporting/capability-record.md) |
+| rich-text | [CONTRACT.md](https://github.com/nuxt-layers/rich-text/blob/master/CONTRACT.md) | [Design record](https://github.com/nuxt-layers/architecture/blob/master/docs/libraries/rich-text/stateless-library-record.md) |
 | scheduler | [CONTRACT.md](https://github.com/nuxt-layers/scheduler/blob/master/CONTRACT.md) | [Design record](https://github.com/nuxt-layers/architecture/blob/master/docs/services/scheduler/services-record.md) |
 | search | [CONTRACT.md](https://github.com/nuxt-layers/search/blob/master/CONTRACT.md) | [Design record](https://github.com/nuxt-layers/architecture/blob/master/docs/services/search/services-record.md) |
 | seo | [CONTRACT.md](https://github.com/nuxt-layers/seo/blob/master/CONTRACT.md) | [Design record](https://github.com/nuxt-layers/architecture/blob/master/docs/services/seo/services-record.md) |
