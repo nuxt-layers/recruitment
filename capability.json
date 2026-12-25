@@ -136,9 +136,22 @@
       "contractVersion": "1",
       "optional": false,
       "interfaces": [
-        "content-digests"
+        "content-digests",
+        "authenticated-encryption",
+        "cryptographic-profiles"
       ],
-      "purpose": "Approval, offer, handover and idempotency digests"
+      "purpose": "Approval, offer, handover and idempotency digests; restricted field encryption"
+    },
+    {
+      "capability": "RichText",
+      "contractVersion": "1",
+      "optional": false,
+      "interfaces": [
+        "normalise-rich-text",
+        "validate-rich-text",
+        "safe-content-tree"
+      ],
+      "purpose": "Safe advert descriptions and translated descriptions"
     },
     {
       "capability": "UUIDGenerator",
@@ -227,8 +240,7 @@
     },
     {
       "capability": "Job",
-      "contractVersion": null,
-      "contractStatus": "unpublished",
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "position-query",
@@ -256,8 +268,7 @@
     },
     {
       "capability": "Qualification",
-      "contractVersion": null,
-      "contractStatus": "unpublished",
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "award-history"
@@ -266,8 +277,7 @@
     },
     {
       "capability": "Verification",
-      "contractVersion": null,
-      "contractStatus": "unpublished",
+      "contractVersion": "1",
       "optional": true,
       "interfaces": [
         "qualified-finding",
@@ -286,8 +296,7 @@
     },
     {
       "capability": "Profile",
-      "contractVersion": null,
-      "contractStatus": "unpublished",
+      "contractVersion": "3",
       "optional": true,
       "interfaces": [
         "profile-query"
